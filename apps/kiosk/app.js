@@ -26,7 +26,7 @@ let state={screen:'home',layout:'strip',frame:FRAMES[0].id,copies:1,filter:'orig
 let timer,run=0,toastTimer;
 const money=n=>new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(n);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function toast(text){$('#toast').textContent=text;$('#toast').classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('visible'),4500)}
+function toast(text,duration=4500){$('#toast').textContent=text;$('#toast').classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('visible'),duration)}
 function bind(id,fn){const el=document.getElementById(id);if(el)el.addEventListener('click',fn)}
 function stopCamera(){run++;clearTimeout(timer);state.busy=false;if(state.stream)state.stream.getTracks().forEach(t=>t.stop());state.stream=null;state.ready=false;}
 function top(title,description,step){return `<div class="page-top"><div><div class="eyebrow">${state.demo?'<span class="demo-badge">MODE DEMO · tanpa transaksi</span>':`<span class="tiny-star" aria-hidden="true">${step===1?'✦':'✳'}</span> PHOTOBOX SESSION`}</div><h1>${title}</h1><p>${description}</p></div><nav class="stepper" aria-label="Tahapan sesi">${['Pembayaran','Ambil foto','Simpan hasil'].map((x,i)=>`<span class="${step===i?'active':''}" ${step===i?'aria-current="step"':''}><b>${i+1}</b>${x}</span>`).join('')}</nav></div>`;}
@@ -39,8 +39,50 @@ function frameOptions() {
   </div>`;
 }
 function attachFrames(callback){document.querySelectorAll('[data-frame]').forEach(b=>b.addEventListener('click',()=>{state.frame=b.dataset.frame;document.querySelectorAll('[data-frame]').forEach(x=>{x.classList.toggle('selected',x===b);x.setAttribute('aria-pressed',x===b)});callback()}));}
+const KIOSK_IDLE_LIMIT = 600_000;
+const KIOSK_IDLE_WARNING = 15_000;
+let idleDeadline = 0;
+let idleTimer;
+let idleWarningShown = false;
+
+function checkKioskIdle() {
+  clearTimeout(idleTimer);
+  if (state.screen === 'home') {
+    idleDeadline = 0;
+    idleWarningShown = false;
+    return;
+  }
+  if (!idleDeadline) idleDeadline = Date.now() + KIOSK_IDLE_LIMIT;
+  const remaining = idleDeadline - Date.now();
+  if (remaining <= 0) {
+    if (modal.open) modal.close();
+    resetHome();
+    $('#start-button').focus({preventScroll:true});
+    toast('Sesi dijeda karena tidak ada aktivitas.');
+    return;
+  }
+  if (remaining <= KIOSK_IDLE_WARNING && !idleWarningShown) {
+    idleWarningShown = true;
+    toast(state.photos.length
+      ? 'Kembali ke awal dalam 15 detik. Simpan foto atau sentuh layar untuk lanjut.'
+      : 'Kembali ke awal dalam 15 detik. Sentuh layar untuk lanjut.', KIOSK_IDLE_WARNING);
+  }
+  idleTimer = setTimeout(checkKioskIdle,idleWarningShown ? remaining : remaining-KIOSK_IDLE_WARNING);
+}
+
+function markKioskActivity() {
+  if (state.screen === 'home') return;
+  idleDeadline = Date.now() + KIOSK_IDLE_LIMIT;
+  if (idleWarningShown) {
+    idleWarningShown = false;
+    $('#toast').classList.remove('visible');
+    checkKioskIdle();
+  }
+}
+
 function render() {
   document.body.dataset.screen = state.screen;
+  checkKioskIdle();
   if (state.result) $('#print-image').src = state.result;
   else $('#print-image').removeAttribute('src');
   if (state.screen === 'home') home();
@@ -79,6 +121,7 @@ async function newSession(demo) {
     const config = await loadShop();
     state.screen = 'payment';
     document.body.dataset.screen = 'payment';
+    checkKioskIdle();
     checkout.open(config);
     window.scrollTo(0,0);
   } catch (error) {
@@ -372,10 +415,15 @@ function pauseCamera() {
   }
   updateCameraControls();
 }
+for (const event of ['pointerdown','pointermove','click','keydown','input','scroll','wheel']) {
+  document.addEventListener(event,markKioskActivity,{capture:true,passive:true});
+}
 document.addEventListener('visibilitychange',()=>{
   if (document.hidden) pauseCamera();
+  else checkKioskIdle();
 });
 window.addEventListener('pagehide',pauseCamera);
+window.addEventListener('pageshow',checkKioskIdle);
 render();
 
 if ('serviceWorker' in navigator) {

@@ -30,7 +30,7 @@ Use primary, secondary, and quiet buttons with visible focus, disabled states, a
 
 ## Motion
 
-Use the existing countdown and capture flash as feedback. Keep other transitions short and respect reduced motion.
+The welcome screen reveals the two frame illustrations in sequence. Its Start button is available immediately. Use the countdown and capture flash as feedback. Respect reduced motion.
 
 ## Accessibility
 

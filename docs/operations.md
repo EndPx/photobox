@@ -13,6 +13,7 @@
 | --- | --- |
 | Payment QR is pending | Keep the current session open and choose **Cek status pembayaran**. Use the admin ledger to inspect the order reference if the customer reports payment. |
 | Kiosk reloads after payment | Choose **Lanjutkan sesi** on the same iPad. A verified order can reopen capture. Local photos that were not saved must be taken again. |
+| The kiosk has no activity for 10 minutes | It returns to the welcome screen and clears temporary photos. Use **Lanjutkan sesi** to recover an open or already-paid checkout. |
 | Camera pauses when the app goes to the background | Reopen PhotoBox, choose **Aktifkan kamera**, and continue the remaining poses. |
 | QRIS is canceled or expired | Start another QRIS after the kiosk reports the terminal status. The camera stays locked for that order. |
 | Printer is unavailable | Use **Unduh JPG** to save the print-ready sheet, then print it after recovering the printer. |
