@@ -59,6 +59,19 @@ Use a separate Neon branch and database connection URL for Sandbox. The [databas
 
 The current Vercel function has no photo storage binding. JPG download and printing work locally in the browser. Photo delivery by email requires a sender integration.
 
+## Sandbox preview and launch checklist
+
+The Vercel project deploys the `sandbox-preview` branch from GitHub. Access requires Vercel Authentication. Start a test payment from the kiosk and complete it only in the [Midtrans Sandbox simulator](https://docs.midtrans.com/docs/testing-payment-on-sandbox).
+
+On 29 November 2026, the hosted backend issued a Rp35,000 Sandbox QRIS, rejected session completion while the payment was pending, accepted the confirmed Midtrans settlement, and recorded the session as completed in Neon. The kiosk, admin page, and portrait manifest also returned successfully from the same deployment.
+
+Before the first paid booth session:
+
+- Test on the actual iPad in portrait Safari and in Home Screen mode. Check camera permission, three poses, retake, editor controls, and the 100 × 148 mm physical print with the booth printer.
+- Complete a hosted Rp30,000 Sandbox order with a live voucher and confirm that the kiosk stays locked on cancellation and expiration.
+- Configure a dedicated sender to deliver the edited JPG as an email attachment, then verify inbox delivery and failure handling. The current hosted result supports printing and direct JPG download.
+- Enable Midtrans QRIS for the production merchant and connect a separate Neon production database or branch. Add production credentials only to the Production environment.
+
 ## Checks
 
 ```sh
