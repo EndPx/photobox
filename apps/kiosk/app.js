@@ -97,7 +97,6 @@ function home() {
       <p class="home-subtitle">Tiga pose. Satu kenangan.</p>
       <button class="primary hero-start" id="start-button">${checkout.hasActive()?'Lanjutkan sesi':'Mulai sesi foto'}</button>
       <p class="home-price">${money(settings.price)} per sesi</p>
-      <button class="quiet home-demo" id="demo-button">Coba dengan foto ilustrasi</button>
     </div>
     <div class="home-art" aria-hidden="true">
       <img class="home-print home-print-back" src="/art/momen-kita.webp" alt="" width="941" height="1672">
@@ -105,7 +104,6 @@ function home() {
     </div>
   </section>`;
   bind('start-button',()=>newSession(false));
-  bind('demo-button',()=>newSession(true));
   for (const frame of FRAMES) loadFrame(frame).catch(()=>{});
 }
 async function newSession(demo) {

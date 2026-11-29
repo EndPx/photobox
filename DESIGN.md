@@ -2,7 +2,7 @@
 
 ## Atmosphere
 
-A compact print studio with dark oxblood upholstery and warm paper surfaces. The actual scrapbook frame is the focal point. The portrait hero shows two overlapping frame designs from the existing shop artwork. The editor has a dark print preview beside paper-colored controls.
+A compact print studio with dark oxblood upholstery and warm paper surfaces. The actual scrapbook frame is the focal point. The portrait hero uses the existing shop artwork edge to edge behind two overlapping frame designs. The editor has a dark print preview beside paper-colored controls.
 
 ## Color
 
@@ -30,7 +30,7 @@ Use primary, secondary, and quiet buttons with visible focus, disabled states, a
 
 ## Motion
 
-The welcome screen reveals the two frame illustrations in sequence. Its Start button is available immediately. Use the countdown and capture flash as feedback. Respect reduced motion.
+The welcome screen reveals the two frame illustrations in sequence, then lets them float gently at different speeds. Its Start button is available immediately. Use the countdown and capture flash as feedback. Respect reduced motion.
 
 ## Accessibility
 

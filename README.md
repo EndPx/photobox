@@ -22,7 +22,7 @@ npm ci
 npm run dev
 ```
 
-Open [the kiosk](http://localhost:4173/) or [the admin panel](http://localhost:4173/kasir). The kiosk starts in Midtrans Sandbox mode. Add `MIDTRANS_SANDBOX_SERVER_KEY` to the backend environment before starting checkout. Select **Mulai sesi foto**, optionally enter a voucher, and select **Tampilkan QRIS**. Settle the test payment with the [official Midtrans simulator](https://docs.midtrans.com/docs/testing-payment-on-sandbox). **Coba dengan foto ilustrasi** previews the editor without creating a payment.
+Open [the kiosk](http://localhost:4173/) or [the admin panel](http://localhost:4173/kasir). The kiosk starts in Midtrans Sandbox mode. Add `MIDTRANS_SANDBOX_SERVER_KEY` to the backend environment before starting checkout. Select **Mulai sesi foto**, optionally enter a voucher, and select **Tampilkan QRIS**. Settle the test payment with the [official Midtrans simulator](https://docs.midtrans.com/docs/testing-payment-on-sandbox).
 
 To create the backend environment on a fresh Windows checkout:
 
