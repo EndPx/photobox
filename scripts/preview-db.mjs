@@ -64,16 +64,3 @@ export function previewMidtrans() {
     }
   };
 }
-export function previewPhotoStorage() {
-  const objects = new Map();
-  return {
-    async get(key) { return objects.get(key) ?? null; },
-    async put(key, body, {customMetadata}) {
-      for (const [previous,object] of objects) {
-        if (Number(object.customMetadata.expiresAt) <= Date.now()) objects.delete(previous);
-      }
-      if (objects.size >= 40 && !objects.has(key)) objects.delete(objects.keys().next().value);
-      objects.set(key,{body,customMetadata});
-    }
-  };
-}

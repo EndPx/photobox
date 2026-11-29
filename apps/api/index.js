@@ -27,11 +27,14 @@ function writeSetting(db, key, value) {
   return db.prepare('INSERT INTO shop (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind(key, value);
 }
 
-async function shop(db) {
-  const value = await setting(db, 'config');
-  if (!value) return SHOP_DEFAULTS;
-  const {mode,countdown} = JSON.parse(value);
-  return {...SHOP_DEFAULTS,mode:mode === 'production' ? 'production' : 'sandbox',countdown};
+async function shop(env) {
+  const value = await setting(env.DB, 'config');
+  const {mode,countdown} = value ? JSON.parse(value) : SHOP_DEFAULTS;
+  return {
+    ...SHOP_DEFAULTS,
+    mode:env.PAYMENT_MODE || (mode === 'production' ? 'production' : 'sandbox'),
+    countdown
+  };
 }
 
 async function bodyOf(request) {
@@ -143,9 +146,9 @@ async function getOrder(db, id) {
 async function createOrder(env,data) {
   const {DB: db} = env;
   let order = await getOrder(db,data.id);
-  if (order?.is_trial) throw new Problem(410,'Sesi lama sudah ditutup. Mulai sesi baru.');
+  if (order && (order.is_trial || (env.PAYMENT_MODE && order.mode !== env.PAYMENT_MODE))) throw new Problem(410,'Sesi lama sudah ditutup. Mulai sesi baru.');
   if (!order) {
-    const config = await shop(db);
+    const config = await shop(env);
     if (!paymentKey(env,config.mode)) throw new Problem(503,'QRIS belum diaktifkan oleh kasir.');
     const voucher = data.code ? await lookupVoucher(db,data.code) : null;
     const discount = voucher?.discount || 0;
@@ -174,6 +177,7 @@ async function createOrder(env,data) {
 async function updateOrder(env, order, action) {
   const db = env.DB;
   if (!order) throw new Problem(404,'Sesi pembayaran tidak ditemukan.');
+  if (env.PAYMENT_MODE && order.mode !== env.PAYMENT_MODE) throw new Problem(410,'Sesi berada di environment pembayaran lain.');
   if (order.is_trial) {
     if (action === 'complete' && ['paid','completed'].includes(order.status)) return json(publicOrder(order));
     throw new Problem(410,'Sesi lama sudah ditutup. Mulai sesi baru.');
@@ -205,7 +209,10 @@ async function updateOrder(env, order, action) {
 
 async function configure(env, data) {
   const db = env.DB;
-  const mode = data.mode;
+  const mode = env.PAYMENT_MODE || data.mode;
+  if (env.PAYMENT_MODE && data.mode && data.mode !== env.PAYMENT_MODE) {
+    throw new Problem(409,'Mode QRIS mengikuti environment deployment.');
+  }
   const countdown = Number(data.countdown);
   if (!['sandbox','production'].includes(mode) || ![3,5,8].includes(countdown)) {
     throw new Problem(400,'Periksa mode QRIS dan waktu hitung mundur.');
@@ -225,7 +232,7 @@ async function handleCashier(request, env, route) {
   if (route === '/api/cashier/login' && request.method === 'POST') return cashierLogin(env,await bodyOf(request));
   if (!await cashierAuthorized(env,request)) throw new Problem(401,'Masukkan PIN kasir.');
   if (route === '/api/cashier/dashboard' && request.method === 'GET') {
-    const config = await shop(db);
+    const config = await shop(env);
     const offset = 8 * 60 * 60 * 1000;
     const day = 24 * 60 * 60 * 1000;
     const local = new Date(Date.now() + offset);
@@ -242,7 +249,7 @@ async function handleCashier(request, env, route) {
       db.prepare("SELECT reference,total,discount,status,CASE WHEN is_trial=1 THEN 'trial' ELSE mode END AS mode,created_at FROM orders ORDER BY created_at DESC LIMIT 35").all(),
       db.prepare('SELECT code,created_at FROM promo_codes WHERE revoked_at IS NULL ORDER BY created_at DESC, code ASC').all()
     ]);
-    return json({config,ready:Boolean(paymentKey(env,config.mode)),metrics,pending:pending.count,latest:latest.results,promos:promos.results,promoLimit:PROMO_LIMIT});
+    return json({config,modeLocked:Boolean(env.PAYMENT_MODE),ready:Boolean(paymentKey(env,config.mode)),metrics,pending:pending.count,latest:latest.results,promos:promos.results,promoLimit:PROMO_LIMIT});
   }
   if (request.method !== 'POST') throw new Problem(405,'Metode tidak didukung.');
   const data = await bodyOf(request);
@@ -277,19 +284,16 @@ async function handle(request, env) {
     }});
   }
   if (!env.DB) throw new Problem(503,'Database Photobox belum terhubung.');
-  if (route === '/api/photo/share' && request.method === 'POST') return sharePhoto(request,env);
-  if (route.startsWith('/api/photo/download/') && ['GET','HEAD'].includes(request.method)) {
-    return downloadPhoto(request,env,route.split('/').at(-1));
-  }
+  if (route === '/api/photo/email' && request.method === 'POST') return emailPhoto(request,env);
   if (route.startsWith('/api/cashier/')) return handleCashier(request,env,route);
   if (route === '/api/shop' && request.method === 'GET') {
-    const config = await shop(env.DB);
-    return json({...config,ready:Boolean(paymentKey(env,config.mode)),photoShare:Boolean(env.PHOTOS)});
+    const config = await shop(env);
+    return json({...config,ready:Boolean(paymentKey(env,config.mode)),photoEmail:Boolean(env.PHOTO_EMAIL)});
   }
   if (request.method !== 'POST') throw new Problem(405,'Metode tidak didukung.');
   const data = await bodyOf(request);
   if (route === '/api/quote') {
-    const config = await shop(env.DB);
+    const config = await shop(env);
     const voucher = data.code ? await lookupVoucher(env.DB,data.code) : null;
     return json({baseAmount:config.price,discount:voucher?.discount || 0,total:config.price-(voucher?.discount || 0)});
   }

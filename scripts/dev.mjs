@@ -1,11 +1,13 @@
 import {createServer} from 'node:http';
 import worker from '../dist/server/index.js';
-import {previewDatabase,previewPhotoStorage} from './preview-db.mjs';
+import {previewDatabase} from './preview-db.mjs';
+
+import {gmailPhotoSender} from '../apps/api/gmail.mjs';
 
 const envFile = new URL('../apps/api/.env', import.meta.url);
 try { process.loadEnvFile(envFile); }
 catch (error) { if (error.code !== 'ENOENT') throw error; }
-const env = {DB:previewDatabase(), PHOTOS:previewPhotoStorage(), ...Object.fromEntries([
+const env = {DB:previewDatabase(), PHOTO_EMAIL:gmailPhotoSender(process.env), ...Object.fromEntries([
   'ADMIN_USERNAME', 'ADMIN_PASSWORD', 'MIDTRANS_SANDBOX_SERVER_KEY', 'MIDTRANS_PRODUCTION_SERVER_KEY'
 ].map(key => [key, process.env[key]]))};
 const arg = process.argv.indexOf('--port');

@@ -98,6 +98,7 @@ async function refreshProviderPayment(db, order, key) {
 }
 
 function paymentKey(env, mode) {
+  if (env.PAYMENT_MODE && mode !== env.PAYMENT_MODE) return null;
   if (mode === 'sandbox') return env.MIDTRANS_SANDBOX_SERVER_KEY?.trim() || null;
   if (mode === 'production') return env.MIDTRANS_PRODUCTION_SERVER_KEY?.trim() || null;
   return null;

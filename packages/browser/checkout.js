@@ -173,7 +173,7 @@ export function createCheckout({root, onPaid, onHome}) {
 
   function schedule() {
     clearTimeout(pollTimer);
-    if (active && visible && order?.status === 'pending') pollTimer = setTimeout(()=>check(false),10000);
+    if (!document.hidden && active && visible && order?.status === 'pending') pollTimer = setTimeout(()=>check(false),10000);
   }
 
   async function start() {
@@ -235,6 +235,11 @@ export function createCheckout({root, onPaid, onHome}) {
       }
     }
   }
+
+  document.addEventListener('visibilitychange',()=>{
+    if (document.hidden) clearTimeout(pollTimer);
+    else if (visible && active && order?.status === 'pending') check(false);
+  });
 
   return {
     async open(currentConfig) {

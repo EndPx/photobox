@@ -71,7 +71,7 @@ async function dashboard(message='', snapshot) {
         <div class="settings-grid"><p>Harga per sesi <strong>${money(config.price)}</strong></p>
           <label class="form-field">Hitung mundur per pose<select name="countdown">${[3,5,8].map(n=>`<option value="${n}" ${n===config.countdown?'selected':''}>${n} detik</option>`).join('')}</select></label>
         </div>
-        <label class="form-field">Mode pembayaran<select name="mode"><option value="production" ${config.mode==='production'?'selected':''}>Produksi · pembayaran asli</option><option value="sandbox" ${config.mode==='sandbox'?'selected':''}>Midtrans Sandbox · uji</option></select></label>
+        ${data.modeLocked ? '' : `<label class="form-field">Mode pembayaran<select name="mode"><option value="production" ${config.mode==='production'?'selected':''}>Produksi · pembayaran asli</option><option value="sandbox" ${config.mode==='sandbox'?'selected':''}>Midtrans Sandbox · uji</option></select></label>`}
         <button class="primary">Simpan pengaturan</button>
       </form>
       <p id="config-status" role="status" class="input-hint"></p>

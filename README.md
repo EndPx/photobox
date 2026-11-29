@@ -6,6 +6,13 @@
 
 <p align="center">A self-service iPad photobooth with QRIS checkout, a three-pose print editor, and a separate operator panel.</p>
 
+<p align="center">
+  <img src="docs/images/kiosk-portrait.png" width="330" alt="Portrait kiosk with two Tugu Obor frames and the start button">
+  <img src="docs/images/editor-demo.png" width="330" alt="Portrait print editor showing the Special Day frame with sample illustrations">
+</p>
+
+<p align="center"><em>Portrait browser captures. The editor uses illustrated demo poses.</em></p>
+
 ## Run locally
 
 Install Node.js 24 with npm. From the repository root, run:
@@ -15,12 +22,12 @@ npm ci
 npm run dev
 ```
 
-Open [the kiosk](http://localhost:4173/) or [the admin panel](http://localhost:4173/kasir). The kiosk starts in Midtrans Sandbox mode. Add `MIDTRANS_SANDBOX_SERVER_KEY` to the backend environment before starting checkout. Select **Press to Start**, optionally enter a voucher, and select **Tampilkan QRIS**. Settle the test payment with the [official Midtrans simulator](https://docs.midtrans.com/docs/testing-payment-on-sandbox). **Coba dengan foto ilustrasi** previews the editor without creating a payment.
+Open [the kiosk](http://localhost:4173/) or [the admin panel](http://localhost:4173/kasir). The kiosk starts in Midtrans Sandbox mode. Add `MIDTRANS_SANDBOX_SERVER_KEY` to the backend environment before starting checkout. Select **Mulai sesi foto**, optionally enter a voucher, and select **Tampilkan QRIS**. Settle the test payment with the [official Midtrans simulator](https://docs.midtrans.com/docs/testing-payment-on-sandbox). **Coba dengan foto ilustrasi** previews the editor without creating a payment.
 
-To enable the local admin on Windows:
+To create the backend environment on a fresh Windows checkout:
 
 ```powershell
-Copy-Item apps/api/.env.example apps/api/.env
+if (-not (Test-Path apps/api/.env)) { Copy-Item apps/api/.env.example apps/api/.env }
 ```
 
 Fill in `ADMIN_USERNAME` and a unique `ADMIN_PASSWORD` of at least 16 characters in that file, then restart the local server. Keep all credentials in the backend environment. The local preview uses an in-memory database and photo store that reset when it restarts.
@@ -31,8 +38,8 @@ Fill in `ADMIN_USERNAME` and a unique `ADMIN_PASSWORD` of at least 16 characters
 | --- | --- |
 | A session costs Rp35,000. An active voucher reduces it to Rp30,000. | Create up to five active, reusable Rp5,000 vouchers. Disable a code before issuing a replacement if all slots are filled. |
 | After QRIS confirmation, take three poses on the iPad. Retake the session from the editor. | Review confirmed production transaction counts by day, calendar week, month, or all time. Reporting uses Tabalong time (WITA). |
-| Pick a frame, apply one of eight filters, or adjust crop and zoom per pose. Print one large frame or two smaller copies on a 100 × 148 mm sheet. | Switch between Midtrans Sandbox and production when the matching keys are configured on the backend. |
-| Save the JPG locally or create a temporary download QR when photo storage is configured. | See recent sessions and refresh a pending Midtrans status. |
+| Pick a frame, apply one of eight filters, or adjust crop and zoom per pose. Print one large frame or two smaller copies on a 100 × 148 mm sheet. | Review the payment environment and configure countdown timing. Hosted payment mode follows the Vercel environment. |
+| Save the JPG locally or send the JPG as an email attachment when a sender is configured. | See recent sessions and refresh a pending Midtrans status. |
 
 ## Repository map
 
@@ -57,7 +64,7 @@ For the GitHub-backed Vercel deployment, import this repository at its root and 
 
 Use a separate Neon branch and database connection URL for Sandbox. The [database design and ERD](docs/database.md) specify all PostgreSQL keys and relationships. Apply the schema to a fresh branch by running `node apps/api/postgres/migrate.mjs` with that branch's `DATABASE_URL` in the backend environment. If the branch already has the initial schema, run `node apps/api/postgres/migrate.mjs 0002_remove_legacy_vouchers.sql` to apply only the cleanup migration. Add `DATABASE_URL`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, and `MIDTRANS_SANDBOX_SERVER_KEY` to the Vercel Preview environment. Use a commercial Vercel plan for the paid booth.
 
-The current Vercel function has no photo storage binding. JPG download and printing work locally in the browser. Photo delivery by email requires a sender integration.
+The result supports printing and direct JPG download. To enable **Kirim ke email**, set `GMAIL_SENDER` and `GMAIL_APP_PASSWORD` only in the backend environment and apply the email delivery migration. The server sends the JPG as an attachment from memory and records delivery status in PostgreSQL. [Gmail App Password setup](https://support.google.com/accounts/answer/185833)
 
 ## Sandbox preview and launch checklist
 
@@ -65,12 +72,9 @@ The Vercel project deploys the `sandbox-preview` branch from GitHub. Access requ
 
 On 29 November 2026, the hosted backend issued a Rp35,000 Sandbox QRIS, rejected session completion while the payment was pending, accepted the confirmed Midtrans settlement, and recorded the session as completed in Neon. The kiosk, admin page, and portrait manifest also returned successfully from the same deployment.
 
-Before the first paid booth session:
+On 30 November 2026, the hosted flow also completed a Rp30,000 voucher payment and handled canceled and expired QRIS orders. The QA voucher was deactivated after the check.
 
-- Test on the actual iPad in portrait Safari and in Home Screen mode. Check camera permission, three poses, retake, editor controls, and the 100 × 148 mm physical print with the booth printer.
-- Complete a hosted Rp30,000 Sandbox order with a live voucher and confirm that the kiosk stays locked on cancellation and expiration.
-- Configure a dedicated sender to deliver the edited JPG as an email attachment, then verify inbox delivery and failure handling. The current hosted result supports printing and direct JPG download.
-- Enable Midtrans QRIS for the production merchant and connect a separate Neon production database or branch. Add production credentials only to the Production environment.
+Use the [booth operations guide](docs/operations.md) for iPad installation, printer acceptance, recovery steps, and production setup.
 
 ## Checks
 
@@ -78,4 +82,4 @@ Before the first paid booth session:
 npm test
 ```
 
-The build packages the applications and the tests verify local behavior. A working Sandbox transaction, iPad camera, and physical print each need their own device or provider check.
+The build packages the applications and the tests verify local behavior. The protected Preview has verified Midtrans Sandbox settlement. Physical camera and printer acceptance and Gmail inbox delivery are listed in the operations guide.

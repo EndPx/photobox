@@ -12,7 +12,6 @@ const textAssets = {
   '/frame-art.mjs': ['apps/kiosk/frame-art.mjs', js],
   '/checkout.js': ['packages/browser/checkout.js', js],
   '/manifest.webmanifest': ['apps/kiosk/manifest.webmanifest', 'application/manifest+json'],
-  '/qrcode.mjs': ['node_modules/qrcode-generator/dist/qrcode.mjs', js],
   '/sw.js': ['apps/kiosk/sw.js', js],
 };
 

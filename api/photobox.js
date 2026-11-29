@@ -1,12 +1,17 @@
 import app from '../dist/server/index.js';
 import {neonDatabase} from '../apps/api/postgres/database.mjs';
+import {gmailPhotoSender} from '../apps/api/gmail.mjs';
+
+const paymentMode = {production:'production',preview:'sandbox',development:'sandbox'}[process.env.VERCEL_ENV];
 
 const env = {
+  PHOTO_EMAIL: gmailPhotoSender(process.env),
+  PAYMENT_MODE: paymentMode,
   DB: neonDatabase(process.env.DATABASE_URL),
   ADMIN_USERNAME: process.env.ADMIN_USERNAME,
   ADMIN_PASSWORD: process.env.ADMIN_PASSWORD,
-  MIDTRANS_SANDBOX_SERVER_KEY: process.env.MIDTRANS_SANDBOX_SERVER_KEY,
-  MIDTRANS_PRODUCTION_SERVER_KEY: process.env.MIDTRANS_PRODUCTION_SERVER_KEY,
+  MIDTRANS_SANDBOX_SERVER_KEY: paymentMode === 'sandbox' ? process.env.MIDTRANS_SANDBOX_SERVER_KEY : null,
+  MIDTRANS_PRODUCTION_SERVER_KEY: paymentMode === 'production' ? process.env.MIDTRANS_PRODUCTION_SERVER_KEY : null,
 };
 
 export default {

@@ -38,6 +38,14 @@ erDiagram
         bigint provider_checked_at
         text qr_url
     }
+    PHOTO_EMAIL_DELIVERIES {
+        text order_id PK, FK
+        text recipient_digest
+        text status
+        integer attempts
+        bigint updated_at
+    }
+    ORDERS ||--o| PHOTO_EMAIL_DELIVERIES : "email delivery"
     PROMO_CODES o|--o{ ORDERS : "reusable voucher"
 ```
 
@@ -48,6 +56,6 @@ erDiagram
 | Checkout amounts | Whole rupiah integers. A discount is either zero or Rp5,000 and `total = base_amount - discount`. An order stores the values quoted at creation. |
 | Midtrans identity | The merchant reference is unique. Only a matching Midtrans settlement can move a new order to paid. Historical trial rows retain their original status for reporting. |
 | Admin access | Credentials are backend environment values. PostgreSQL stores session digests, expiry, and the login attempt counter. These records have no user FK because no user credential table exists. |
-| Photo delivery | Order data contains no image bytes or recipient address. Email attachment delivery can process image bytes in memory independently of this schema. |
+| Photo email delivery | One record per paid order uses the order ID as PK and FK. The recipient digest and send state prevent duplicate messages. The app processes the JPG in memory. The database stores neither the image nor the plaintext email address. |
 
-The [initial migration](../apps/api/postgres/0001_initial.sql) and [voucher cleanup migration](../apps/api/postgres/0002_remove_legacy_vouchers.sql) build this schema in order. Run both on a fresh Neon branch. Apply only the cleanup migration to an existing branch that already has the initial schema and has no legacy voucher records.
+The [initial migration](../apps/api/postgres/0001_initial.sql), [voucher cleanup migration](../apps/api/postgres/0002_remove_legacy_vouchers.sql), and [email delivery migration](../apps/api/postgres/0003_photo_email_deliveries.sql) build this schema in order. Run all three on a fresh Neon branch. An existing branch needs only its outstanding migrations.

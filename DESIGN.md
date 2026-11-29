@@ -2,7 +2,7 @@
 
 ## Atmosphere
 
-A compact print studio with dark oxblood upholstery and warm paper surfaces. The actual scrapbook frame is the focal point. The kiosk hero uses the existing commissioned shop artwork, and the editor places the print on a dark proofing surface.
+A compact print studio with dark oxblood upholstery and warm paper surfaces. The actual scrapbook frame is the focal point. The portrait hero shows two overlapping frame designs from the existing shop artwork. The editor has a dark print preview beside paper-colored controls.
 
 ## Color
 
@@ -26,7 +26,7 @@ Portrait is the primary iPad orientation. Keep navigation, the primary action, a
 
 ## Primitives
 
-Use primary, secondary, and quiet buttons with visible focus, disabled states, and explicit selected states. The three editor tabs switch tools without moving the preview. Filter tiles show recognizable examples. A code row groups its value with copy and disable actions.
+Use primary, secondary, and quiet buttons with visible focus, disabled states, and explicit selected states. The three editor tabs switch tools without moving the preview. Filter tiles show recognizable examples. A code row groups its value with copy and disable actions. Email delivery uses an address confirmation dialog and a persistent download option in the editor.
 
 ## Motion
 
