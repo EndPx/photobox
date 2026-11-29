@@ -26,6 +26,9 @@ for (const [route, [file, type]] of Object.entries(textAssets)) {
 const binaryAssets = {
   ...Object.fromEntries(['logo','payment','home','special-day','momen-kita','obor-after-dark']
     .map(name => ['art/' + name + '.webp', 'image/webp'])),
+  'art/sample-pose-1.jpg': 'image/jpeg',
+  'art/sample-pose-2.jpg': 'image/jpeg',
+  'art/sample-pose-3.jpg': 'image/jpeg',
   'icon-180.png': 'image/png',
   'icon-192.png': 'image/png',
   'icon-512.png': 'image/png',

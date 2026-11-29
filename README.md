@@ -13,6 +13,8 @@
 
 <p align="center"><em>Portrait browser captures. The editor uses illustrated demo poses.</em></p>
 
+The welcome frames use stock photography by Mikhail Nilov on Pexels. [Pose 1](https://www.pexels.com/photo/8669537/) · [Pose 2](https://www.pexels.com/photo/8669609/) · [Pose 3](https://www.pexels.com/photo/8669536/) · [Pexels license](https://www.pexels.com/license/)
+
 ## Run locally
 
 Install Node.js 24 with npm. From the repository root, run:

@@ -365,13 +365,20 @@ body[data-screen="result"] .result-controls .primary:hover:not(:disabled) { back
 }
 
 .home-print {
+  position: relative;
   grid-area: 1 / 1;
   height: min(56svh, 510px);
   width: auto;
   max-width: 60%;
-  object-fit: contain;
   filter: drop-shadow(0 18px 17px #200408a8);
 }
+.home-print-art,
+.home-print-photo {
+  position: absolute;
+  display: block;
+}
+.home-print-art { inset: 0; width: 100%; height: 100%; }
+.home-print-photo { object-fit: cover; }
 .home-print-back { --print-rest: translateX(23%) rotate(11deg) scale(.93); --drift-height: -9px; --drift-time: 6.8s; }
 .home-print-front { --print-rest: translateX(-15%) rotate(-9deg); --print-delay: 110ms; --drift-height: -13px; --drift-time: 5.4s; }
 .home-print { transform: var(--print-rest); }

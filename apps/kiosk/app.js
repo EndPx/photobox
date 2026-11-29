@@ -90,6 +90,22 @@ function render() {
   if (state.screen === 'result') resultScreen();
   if (state.screen === 'finish') finishScreen();
 }
+function homeFrame(frame,layer) {
+  const verticalCrop = [27,30,23];
+  const slots = frame.windows.map(([left,top,right,bottom],index)=>{
+    const width = right-left;
+    const height = bottom-top;
+    const path = frame.paths?.[index];
+    const clip = path ? 'clip-path:polygon(' + path.map(([x,y])=>
+      `${(x-left)/width*100}% ${(y-top)/height*100}%`).join(',') + ');' : '';
+    return `<img class="home-print-photo" src="/art/sample-pose-${index+1}.jpg" alt="" style="left:${left/frame.width*100}%;top:${top/frame.height*100}%;width:${width/frame.width*100}%;height:${height/frame.height*100}%;object-position:center ${verticalCrop[index]}%;${clip}">`;
+  }).join('');
+  return `<div class="home-print home-print-${layer}" style="aspect-ratio:${frame.width}/${frame.height}">
+    <img class="home-print-art" src="${frame.src}" alt="" width="${frame.width}" height="${frame.height}">
+    ${slots}
+  </div>`;
+}
+
 function home() {
   app.innerHTML = `<section class="obor-home" aria-label="Photobox Simpang Samping Obor">
     <div class="home-copy">
@@ -99,8 +115,8 @@ function home() {
       <p class="home-price">${money(settings.price)} per sesi</p>
     </div>
     <div class="home-art" aria-hidden="true">
-      <img class="home-print home-print-back" src="/art/momen-kita.webp" alt="" width="941" height="1672">
-      <img class="home-print home-print-front" src="/art/special-day.webp" alt="" width="941" height="1671">
+      ${homeFrame(FRAMES[1],'back')}
+      ${homeFrame(FRAMES[0],'front')}
     </div>
   </section>`;
   bind('start-button',()=>newSession(false));
