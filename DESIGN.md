@@ -39,3 +39,5 @@ Use labeled controls, live status updates, and touch targets of at least 44 pixe
 ## Verification scope
 
 Tablet layouts are checked in an emulated browser. Safari camera behavior and the physical print path require an iPad and printer.
+
+The studio workbench uses the same three zones in capture and edit: tools, main view, and a real Tugu Obor strip preview. The scrapbook frames the cream workbench, and the camera shutter stays directly beneath the viewfinder.

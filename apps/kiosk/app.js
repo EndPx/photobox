@@ -156,7 +156,7 @@ function startCapture() {
 
 function studioScreen() {
   app.innerHTML = `<section id="studio" aria-label="Studio foto PhotoBox">
-    <div class="page-top"><div><h1>Studio foto</h1><p>Ambil pose, edit hasil, dan cetak di layar ini.</p></div></div>
+    <div class="page-top"><div><h1>Studio foto</h1></div></div>
     <nav class="studio-tabs" aria-label="Tampilan studio">
       <button class="pill" id="studio-camera">Foto</button>
       <button class="pill" id="review-button">Edit &amp; cetak</button>
@@ -187,9 +187,22 @@ function showStudioView(view) {
     resultScreen();
   }
 }
+function studioStrip() {
+  const frame=FRAMES.find(item=>item.id===state.frame) || FRAMES[0];
+  return `<div id="camera-thumbs" class="studio-strip" data-frame-name="${frame.id}" style="aspect-ratio:${frame.width}/${frame.height}">
+    <img class="studio-strip-art" src="${frame.src}" alt="${frame.name}">
+    ${frame.windows.map(([x,y,right,bottom],i)=>{
+      const width=right-x, height=bottom-y;
+      const clip=frame.paths?.[i]?.map(([px,py])=>`${(px-x)/width*100}% ${(py-y)/height*100}%`).join(',');
+      return `<div class="shot-thumb" style="left:${x/frame.width*100}%;top:${y/frame.height*100}%;width:${width/frame.width*100}%;height:${height/frame.height*100}%;${clip?'clip-path:polygon('+clip+')':''}"><span>${i+1}</span></div>`;
+    }).join('')}
+  </div>`;
+}
+
 function captureScreen() {
   const count = poseCount(state.layout);
-  $('#studio-pane').innerHTML = `<div class="studio-capture">
+  $('#studio-pane').innerHTML = `<div class="studio-workbench studio-capture">
+    <div class="studio-stage">
     <div class="camera-stage" id="camera-stage">
       ${state.demo ? '<canvas id="demo-live" width="1000" height="750"></canvas>' : `
         <video id="camera-video" autoplay playsinline muted></video>
@@ -202,28 +215,29 @@ function captureScreen() {
       <span class="camera-caption" ${state.demo?'':'hidden'}>${state.demo?'Ilustrasi demo':''}</span>
       <div class="countdown" id="countdown" style="display:none"></div>
     </div>
-    <section class="capture-controls" aria-label="Kontrol kamera">
-      <div class="capture-poses">
-        <div class="capture-section-heading"><h2>Pose</h2><span id="pose-progress"></span></div>
-        <div id="camera-thumbs" class="capture-strip">${Array.from({length:count},(_,index)=>`
-          <div class="shot-thumb"><span>${index+1}</span></div>`).join('')}</div>
+      <div class="studio-shutter-row">
+        <button class="studio-shutter" id="take-photos" type="button" disabled><span class="shutter-disc" aria-hidden="true"></span><span id="shutter-label">Mulai Foto</span></button>
+        <p class="camera-status" id="camera-status" role="status"></p>
       </div>
+    </div>
+    <section class="capture-controls studio-tools" aria-label="Pengaturan foto">
+      <h2 class="studio-panel-title">Pengaturan foto</h2>
       <fieldset class="capture-timing">
         <legend>Hitung mundur per pose</legend>
         <div class="countdown-options">${countdownOptions.map(seconds=>`
           <label><input type="radio" name="capture-countdown" value="${seconds}" ${state.countdown===seconds?'checked':''}>
           <span>${seconds} detik</span></label>`).join('')}</div>
       </fieldset>
-      <div class="capture-actions">
-        <button class="primary" id="take-photos" type="button" disabled>Mulai Foto</button>
-        <p class="camera-status" id="camera-status" role="status"></p>
-        <div class="capture-utilities">
+      <div class="capture-utilities">
           ${state.demo ? '' : `<button class="quiet" id="switch-camera" type="button" disabled>Balik kamera</button>
             <label class="quiet upload-label" ${state.retake?'hidden':''}>Unggah foto<input id="upload-photos" type="file" accept="image/*" multiple></label>`}
           <button class="quiet" id="cancel-session" type="button">${state.retake?'Batal retake':'Jeda sesi'}</button>
-        </div>
       </div>
     </section>
+    <aside class="studio-delivery" aria-label="Pratinjau pose">
+      <div class="capture-section-heading"><h2 class="studio-panel-title">Pratinjau</h2><span id="pose-progress"></span></div>
+      ${studioStrip()}
+    </aside>
   </div>`;
 
   bind('enable-camera',()=>enableCamera());
@@ -246,7 +260,7 @@ function updateCameraControls() {
   const count = poseCount(state.layout);
   const complete = !state.retake && state.photos.length===count;
   take.disabled = !state.ready || state.busy || complete;
-  take.textContent = complete ? 'Semua pose sudah diambil' : state.busy ? 'Sedang mengambil foto…' : 'Mulai Foto';
+  $('#shutter-label').textContent = complete ? 'Semua pose sudah diambil' : state.busy ? 'Sedang mengambil foto…' : 'Mulai Foto';
   const swap = $('#switch-camera');
   if (swap) swap.disabled=!state.ready || state.busy;
   $('#review-button').disabled=state.photos.length!==count || state.busy;
@@ -321,7 +335,7 @@ async function takeSequence() {
     }
   }
 }
-function updateThumbs(photos=state.photos){$('#pose-progress').textContent=photos.filter(Boolean).length+' / '+poseCount(state.layout);document.querySelectorAll('.shot-thumb').forEach((el,i)=>{if(photos[i])el.innerHTML=`<span>${i+1}</span><img src="${photos[i].toDataURL('image/jpeg',.75)}" alt="Pose ${i+1}">`;});}
+function updateThumbs(photos=state.photos){const progress=$('#pose-progress');if(progress)progress.textContent=photos.filter(Boolean).length+' / '+poseCount(state.layout);document.querySelectorAll('.shot-thumb').forEach((el,i)=>{if(photos[i])el.innerHTML=`<span>${i+1}</span><img src="${photos[i].toDataURL('image/jpeg',.75)}" alt="Pose ${i+1}">`;});}
 async function uploadPhotos(e){const files=[...e.target.files],count=poseCount(state.layout);e.target.value='';if(files.length!==count){toast(`Pilih tepat ${count} foto untuk layout ini.`);return;}state.busy=true;updateCameraControls();const token=run;try{const photos=[];for(const file of files){if(file.size>25000000)throw new Error('large');const url=URL.createObjectURL(file);try{const img=await new Promise((resolve,reject)=>{const x=new Image();x.onload=()=>resolve(x);x.onerror=reject;x.src=url});if(token!==run)return;const scale=Math.min(1,2200/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);c.getContext('2d').drawImage(img,0,0,c.width,c.height);photos.push(c);}finally{URL.revokeObjectURL(url)}}state.photos=photos;showStudioView('result');}catch{toast('Foto tidak bisa dibuka. Gunakan JPG/PNG dengan ukuran maksimal 25 MB per foto.')}finally{if(token===run){state.busy=false;updateCameraControls();$('#brand-home').disabled=false;}}}
 const defaultEdit = {zoom:1,x:0,y:0};
 
@@ -329,12 +343,13 @@ function resultScreen() {
   const photoThumb = state.photos[0].toDataURL('image/jpeg',.55);
   const edit = state.edits[state.editPose] || defaultEdit;
   $('#studio-pane').innerHTML = `
-    <div class="result-grid">
-      <div class="preview-board result-board">
+    <div class="studio-workbench studio-edit">
+      <div class="preview-board result-board studio-stage">
         <img class="sheet-preview" id="result-preview" alt="Pratinjau lembar cetak" hidden>
         <p class="board-caption" id="result-status" role="status"></p>
       </div>
-      <div class="result-controls">
+      <div class="result-controls studio-tools">
+        <h2 class="studio-panel-title">Edit foto</h2>
         <nav class="editor-nav" aria-label="Alat edit">
           ${[['frame','Frame'],['filter','Filter'],['crop','Crop']].map(([id,label])=>`<button class="pill" data-editor="${id}" aria-pressed="${state.editorTab===id}">${label}</button>`).join('')}
         </nav>
@@ -358,6 +373,10 @@ function resultScreen() {
           <label>Geser atas-bawah <input type="range" min="-1" max="1" step=".05" value="${edit.y}" data-crop="y"></label>
           <button class="quiet" id="reset-crop">Reset crop</button>
         </section>
+      </div>
+      <aside class="result-controls studio-delivery" aria-label="Simpan hasil">
+        <div class="capture-section-heading"><h2 class="studio-panel-title">Hasil foto</h2></div>
+        ${studioStrip()}
         <div class="result-actions">
           <button class="primary" id="print-button">Cetak foto</button>
           <button class="secondary" id="download-button">Unduh JPG</button>
@@ -367,9 +386,10 @@ function resultScreen() {
           <button class="retake" id="retake-button">Foto ulang</button>
           <button class="quiet" id="finish-button">Selesaikan sesi</button>
         </div>
-      </div>
+      </aside>
     </div>`;
 
+  updateThumbs();
   updateResult();
   attachFrames(updateResult);
   const editorButtons = [...document.querySelectorAll('[data-editor]')];
@@ -421,6 +441,11 @@ let renderToken = 0;
 async function updateResult() {
   const token = ++renderToken;
   const frame = FRAMES.find(item=>item.id===state.frame) || FRAMES[0];
+  const strip = $('.studio-edit .studio-strip');
+  if (strip.dataset.frameName !== frame.id) {
+    strip.outerHTML=studioStrip();
+    updateThumbs();
+  }
   const options = {copies:state.copies,filter:state.filter,demo:state.demo,edits:[...state.edits]};
   const preview = $('#result-preview');
   const status = $('#result-status');
