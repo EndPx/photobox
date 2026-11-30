@@ -22,7 +22,7 @@ Use the existing Georgia display face for the studio identity and headings. Use 
 
 ## Layout
 
-Portrait is the primary iPad orientation. Keep navigation, the primary action, and the current task in the viewport. The editor has a stable print preview and one visible tool group. The admin shows one section at a time with transaction rows scrolling inside their ledger. Narrow phones may scroll vertically.
+Portrait is the primary iPad orientation. Keep navigation, the primary action, and the current task in the viewport. The editor has a stable print preview and one visible tool group. The admin uses a full-height oxblood sidebar, a paper-colored workspace, a prominent transaction summary, and a scrollable ledger. On narrow phones the same navigation opens as a drawer. Narrow phones may scroll vertically.
 
 ## Primitives
 

@@ -12,6 +12,7 @@ async function open() {
     const state = await api('cashier/status');
     logout.hidden = !state.authorized;
     if (state.authorized) return await dashboard();
+    delete document.body.dataset.admin;
     if (!state.configured) {
       root.innerHTML = '<section class="checkout-panel"><h1>Admin belum siap</h1><p>Atur kredensial admin di environment backend.</p></section>';
       return;
@@ -59,58 +60,106 @@ async function dashboard(message='') {
     ['vouchers','Voucher','M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4V7Zm12 1v2m0 4v2'],
     ['settings','Pengaturan','M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-5 2v4']
   ];
+  const metrics = [
+    ['Total transaksi',data.metrics.total],['Hari ini',data.metrics.today],
+    ['Minggu ini',data.metrics.week],['Bulan ini',data.metrics.month]
+  ];
+  const capacity = data.promos.length>=data.promoLimit;
+  document.body.dataset.admin='active';
   root.innerHTML = `<div class="admin-shell">
-    <button class="secondary admin-menu-toggle" id="admin-menu-toggle" type="button" aria-expanded="false" aria-controls="admin-sidebar">Menu kasir</button>
+    <header class="admin-mobile-bar">
+      <strong>PhotoBox Kasir</strong>
+      <button class="secondary admin-menu-toggle" id="admin-menu-toggle" type="button" aria-expanded="false" aria-controls="admin-sidebar">Menu kasir</button>
+    </header>
+    <button class="admin-backdrop" id="admin-backdrop" type="button" aria-label="Tutup menu" tabindex="-1" hidden></button>
     <aside class="admin-sidebar" id="admin-sidebar">
-      <div class="admin-sidebar-heading"><strong>Panel kasir</strong><span>${modes[config.mode]}</span></div>
+      <a class="admin-brand" href="/"><span class="obor-logo" aria-hidden="true"><img src="/art/logo.webp" alt=""></span>
+        <span><strong>PhotoBox</strong><small>Simpang Samping Obor</small></span></a>
       <nav aria-label="Menu kasir">${menu.map(([id,label,path])=>`<button type="button" data-admin-view="${id}" ${view===id?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>${label}</button>`).join('')}</nav>
-      <a class="admin-kiosk-link" href="/">Buka layar PhotoBox</a>
+      <div class="admin-sidebar-footer">
+        <a class="admin-kiosk-link" href="/">Buka layar PhotoBox</a>
+        <div id="admin-logout-slot"></div>
+      </div>
     </aside>
     <div class="admin-content">
-    <section class="cashier-card" data-admin-panel="vouchers" ${view==='vouchers'?'':'hidden'}>
-      <h2>Voucher Rp5.000</h2>
-      <p>${data.promos.length} dari ${data.promoLimit} kode aktif. Setiap kode bisa dipakai ulang selama aktif.</p>
-      <div class="promo-list" id="promo-list"></div>
-      <form id="issue-form" class="issue-form">
-        <label class="form-field" for="voucher-input">Kode voucher
-          <input id="voucher-input" name="code" required minlength="3" maxlength="12" pattern="[A-Za-z0-9]{3,12}"
-            placeholder="Contoh: OBOR2026" autocomplete="off" autocapitalize="characters" spellcheck="false"
-            aria-describedby="voucher-format issue-status" ${data.promos.length>=data.promoLimit?'disabled':''}>
-        </label>
-        <button class="primary" ${data.promos.length>=data.promoLimit?'disabled':''}>Buat kode baru</button>
-      </form>
-      <p id="voucher-format" class="input-hint">${data.promos.length>=data.promoLimit?'Nonaktifkan salah satu kode untuk membuat yang baru.':'3–12 huruf atau angka, tanpa spasi.'}</p>
-      <p id="issue-status" role="status" class="input-hint"></p>
-    </section>
-    <section class="cashier-card" data-admin-panel="settings" ${view==='settings'?'':'hidden'}>
-      <h2>Pengaturan sesi dan QRIS</h2>
-      <p><strong>${modes[config.mode]}</strong> · ${data.ready?'Server Key tersedia di backend':'QRIS belum terhubung'}</p>
-      <form id="config-form">
-        <div class="settings-grid"><p>Harga per sesi <strong>${money(config.price)}</strong></p>
-          <label class="form-field">Hitung mundur per pose<select name="countdown">${[3,5,8].map(n=>`<option value="${n}" ${n===config.countdown?'selected':''}>${n} detik</option>`).join('')}</select></label>
+      <section class="admin-view" data-admin-panel="vouchers" ${view==='vouchers'?'':'hidden'}>
+        <header class="admin-view-header"><div><h1>Voucher</h1><p>Potongan Rp5.000 per sesi.</p></div></header>
+        <div class="admin-vouchers-layout">
+          <section class="admin-surface admin-voucher-form">
+            <h2>Buat voucher</h2>
+            <form id="issue-form" class="issue-form">
+              <label class="form-field" for="voucher-input">Kode voucher
+                <input id="voucher-input" name="code" required minlength="3" maxlength="12" pattern="[A-Za-z0-9]{3,12}"
+                  placeholder="OBOR2026" autocomplete="off" autocapitalize="characters" spellcheck="false"
+                  aria-describedby="voucher-format issue-status" ${capacity?'disabled':''}>
+              </label>
+              <p id="voucher-format" class="input-hint">${capacity?'Nonaktifkan salah satu kode untuk membuat yang baru.':'3–12 huruf atau angka, tanpa spasi.'}</p>
+              <button class="primary" ${capacity?'disabled':''}>Buat kode baru</button>
+            </form>
+            <p id="issue-status" role="status" class="input-hint"></p>
+          </section>
+          <section class="admin-surface admin-voucher-list">
+            <div class="admin-section-head"><h2>Kode aktif</h2><span class="admin-count">${data.promos.length} / ${data.promoLimit}</span></div>
+            <p>Setiap kode bisa dipakai ulang selama aktif.</p>
+            <div class="promo-list" id="promo-list"></div>
+          </section>
         </div>
-        ${data.modeLocked ? '' : `<label class="form-field">Mode pembayaran<select name="mode"><option value="production" ${config.mode==='production'?'selected':''}>Produksi · pembayaran asli</option><option value="sandbox" ${config.mode==='sandbox'?'selected':''}>Midtrans Sandbox · uji</option></select></label>`}
-        <button class="primary">Simpan pengaturan</button>
-      </form>
-      <p id="config-status" role="status" class="input-hint"></p>
-    </section>
-  <section class="cashier-card cashier-ledger" data-admin-panel="transactions" ${view==='transactions'?'':'hidden'}>
-    <div class="page-top"><div><h2>Pembayaran Photobox</h2><p>${sandbox?'Pembayaran uji Midtrans Sandbox · waktu Tabalong (WITA).':'Pembayaran produksi terverifikasi · waktu Tabalong (WITA).'}</p></div><button class="secondary" id="refresh-ledger">Segarkan</button></div>
-    <div class="metrics admin-metrics">${[['Total transaksi',data.metrics.total],['Hari ini',data.metrics.today],['Minggu ini',data.metrics.week],['Bulan ini',data.metrics.month]].map(([label,value])=>`<div class="metric"><span>${label}</span><strong>${value}</strong></div>`).join('')}</div>
-    <p>${sandbox?'Total nilai uji':'Total diterima'} <strong>${money(data.metrics.revenue)}</strong> · ${data.pending} menunggu QRIS</p>
-    <div class="ledger-scroll"><table class="history"><thead><tr><th>Sesi</th><th>Waktu</th><th>Total</th><th>Potongan</th><th>Status</th><th></th></tr></thead><tbody id="payments-list"></tbody></table></div>
-    <p id="ledger-status" class="input-hint" role="status"></p>
-  </section>
+      </section>
+      <section class="admin-view" data-admin-panel="settings" ${view==='settings'?'':'hidden'}>
+        <header class="admin-view-header"><div><h1>Pengaturan</h1><p>Atur sesi foto dan cek koneksi pembayaran.</p></div></header>
+        <section class="admin-surface admin-settings">
+          <div class="admin-section-head"><h2>Sesi dan QRIS</h2><span class="admin-mode">${modes[config.mode]}</span></div>
+          <p>${data.ready?'QRIS terkonfigurasi':'QRIS belum terhubung'}</p>
+          <form id="config-form">
+            <div class="settings-grid"><p>Harga per sesi <strong>${money(config.price)}</strong></p>
+              <label class="form-field">Hitung mundur per pose<select name="countdown">${[3,5,8].map(n=>`<option value="${n}" ${n===config.countdown?'selected':''}>${n} detik</option>`).join('')}</select></label>
+            </div>
+            ${data.modeLocked ? '' : `<label class="form-field">Mode pembayaran<select name="mode"><option value="production" ${config.mode==='production'?'selected':''}>Produksi · pembayaran asli</option><option value="sandbox" ${config.mode==='sandbox'?'selected':''}>Midtrans Sandbox · uji</option></select></label>`}
+            <button class="primary">Simpan pengaturan</button>
+          </form>
+          <p id="config-status" role="status" class="input-hint"></p>
+        </section>
+      </section>
+      <section class="admin-view cashier-ledger" data-admin-panel="transactions" ${view==='transactions'?'':'hidden'}>
+        <header class="admin-view-header">
+          <div><h1>Pembayaran Photobox</h1><p>Ringkasan dan riwayat pembayaran · waktu Tabalong (WITA).</p></div>
+          <span class="admin-mode">${modes[config.mode]}</span>
+        </header>
+        <div class="admin-summary">
+          <div class="admin-revenue"><span>${sandbox?'Total nilai uji':'Total diterima'}</span><strong>${money(data.metrics.revenue)}</strong></div>
+          <div class="admin-pending"><span>Menunggu QRIS</span><strong>${data.pending}</strong></div>
+        </div>
+        <div class="metrics admin-metrics">${metrics.map(([label,value])=>`<div class="metric"><span>${label}</span><strong>${value}</strong></div>`).join('')}</div>
+        <section class="admin-surface admin-ledger-panel">
+          <div class="admin-section-head"><h2>Riwayat pembayaran</h2><button class="secondary" id="refresh-ledger" type="button">Segarkan</button></div>
+          <div class="ledger-scroll"><table class="history">
+            <thead><tr><th scope="col">Sesi</th><th scope="col">Waktu</th><th scope="col">Total</th><th scope="col">Potongan</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Tindakan</span></th></tr></thead>
+            <tbody id="payments-list"></tbody>
+          </table></div>
+          <p id="ledger-status" class="input-hint" role="status"></p>
+        </section>
+      </section>
     </div>
   </div>`;
+  root.querySelector('#admin-logout-slot').append(logout);
   root.querySelector('#voucher-input').value = voucherDraft;
   root.querySelector(view==='vouchers'?'#issue-status':'#config-status').textContent = message;
   const menuToggle = root.querySelector('#admin-menu-toggle');
   const sidebar = root.querySelector('#admin-sidebar');
-  menuToggle.addEventListener('click',()=>{
-    const expanded = menuToggle.getAttribute('aria-expanded') !== 'true';
+  const backdrop = root.querySelector('#admin-backdrop');
+  const content = root.querySelector('.admin-content');
+  const setMenu = expanded=>{
     menuToggle.setAttribute('aria-expanded',expanded);
     sidebar.classList.toggle('open',expanded);
+    backdrop.hidden=!expanded;
+    content.inert=expanded;
+    if(expanded) sidebar.querySelector('[aria-current]').focus();
+    else menuToggle.focus();
+  };
+  menuToggle.addEventListener('click',()=>setMenu(menuToggle.getAttribute('aria-expanded')!=='true'));
+  backdrop.addEventListener('click',()=>setMenu(false));
+  sidebar.addEventListener('keydown',event=>{
+    if(event.key==='Escape' && !backdrop.hidden) setMenu(false);
   });
   const views = root.querySelectorAll('[data-admin-view]');
   const panels = root.querySelectorAll('[data-admin-panel]');
@@ -121,21 +170,23 @@ async function dashboard(message='') {
       else item.removeAttribute('aria-current');
     });
     panels.forEach(panel=>panel.hidden=panel.dataset.adminPanel!==view);
-    if (menuToggle.getAttribute('aria-expanded') === 'true') {
-      menuToggle.setAttribute('aria-expanded','false');
-      sidebar.classList.remove('open');
-      menuToggle.focus();
-    }
+    if (!backdrop.hidden) setMenu(false);
   }));
   const list = root.querySelector('#payments-list');
   for (const payment of data.latest) {
     const row = list.insertRow();
-    for (const value of [payment.reference,wita.format(payment.created_at),money(payment.total),money(payment.discount),
-      statuses[payment.status]||payment.status]) row.insertCell().textContent=value;
+    for (const value of [payment.reference,wita.format(payment.created_at),money(payment.total),money(payment.discount)]) {
+      row.insertCell().textContent=value;
+    }
+    const status = document.createElement('span');
+    status.className='admin-payment-status';
+    status.dataset.status=payment.status;
+    status.textContent=statuses[payment.status]||payment.status;
+    row.insertCell().append(status);
     const buttonCell = row.insertCell();
     if (payment.status === 'pending') {
       const button = document.createElement('button');
-      button.className = 'quiet';
+      button.className = 'quiet admin-row-action';
       button.textContent = 'Cek QRIS';
       button.addEventListener('click',async()=>{
         button.disabled = true;
