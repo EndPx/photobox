@@ -1,4 +1,4 @@
-const PHOTO_MAX = 2500000;
+const PHOTO_ALBUM_MAX = 3900000;
 const PHOTO_LIFETIME = 24 * 60 * 60 * 1000;
 
 async function boundedBody(request, limit) {
@@ -26,61 +26,61 @@ async function boundedBody(request, limit) {
   return bytes;
 }
 
-async function jpegBody(request) {
-  if (request.headers.get('Content-Type') !== 'image/jpeg') throw new Problem(415,'Unggah hasil foto dalam format JPG.');
-  const bytes = await boundedBody(request,PHOTO_MAX);
-  const size = bytes.byteLength;
-  if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff ||
-      bytes[size-2] !== 0xff || bytes[size-1] !== 0xd9) throw new Problem(415,'File JPG tidak valid.');
-  return bytes;
-}
+const ALBUM_FILES = {'pose-1':800000,'pose-2':800000,'pose-3':800000,'lembar-cetak':1400000};
 
-function recipientAddress(value) {
-  const address = value?.trim() || '';
-  const at = address.lastIndexOf('@');
-  const local = address.slice(0,at);
-  const domain = address.slice(at+1).toLowerCase();
-  if (at < 1 || address.length > 254 || local.length > 64 ||
-      !/^[a-z0-9!#$%&'*+\/=?^_`{|}~.-]+$/i.test(local) ||
-      local.startsWith('.') || local.endsWith('.') || local.includes('..') ||
-      !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(domain)) {
-    throw new Problem(400,'Periksa kembali alamat email.');
-  }
-  return local + '@' + domain;
-}
-
-async function emailPhoto(request, env) {
-  if (request.headers.get('Origin') !== new URL(request.url).origin) throw new Problem(403,'Permintaan harus berasal dari Photobox.');
-  if (!env.PHOTO_EMAIL) throw new Problem(503,'Pengiriman email belum aktif. Gunakan Unduh JPG.');
-  const recipient = recipientAddress(request.headers.get('X-Photo-Recipient'));
+async function photoAlbum(request, env) {
+  if (request.headers.get('Origin') !== new URL(request.url).origin) throw new Problem(403,'Permintaan harus berasal dari PhotoBox.');
+  if (!env.PHOTO_ALBUMS) throw new Problem(503,'QR unduhan belum siap. Gunakan Unduh JPG.');
   const id = request.headers.get('X-Photo-Session');
-  if (!/^[a-f0-9]{64}$/.test(id || '')) throw new Problem(400,'Sesi foto tidak valid.');
-  const jpeg = await jpegBody(request);
+  const order = await getOrder(env.DB,id);
   const now = Date.now();
-  const recipientDigest = await hash('photobox-email:' + id + ':' + recipient);
-  const claim = await env.DB.prepare(`INSERT INTO photo_email_deliveries (order_id,recipient_digest,status,attempts,updated_at)
-    SELECT ?,?,'sending',1,? WHERE EXISTS (
-      SELECT 1 FROM orders WHERE id=? AND is_trial=0 AND status IN ('paid','completed') AND paid_at>? AND mode=COALESCE(?,mode)
-    )
-    ON CONFLICT(order_id) DO UPDATE SET recipient_digest=excluded.recipient_digest,
-      status='sending', attempts=photo_email_deliveries.attempts+1, updated_at=excluded.updated_at
-    WHERE photo_email_deliveries.status='failed' AND photo_email_deliveries.attempts<3
-      AND photo_email_deliveries.updated_at <= ?
-    RETURNING order_id`).bind(id,recipientDigest,now,id,now-PHOTO_LIFETIME,env.PAYMENT_MODE ?? null,now-5000).first();
-  if (!claim) {
-    const delivery = await env.DB.prepare('SELECT recipient_digest,status,attempts,updated_at FROM photo_email_deliveries WHERE order_id=?').bind(id).first();
-    if (!delivery) throw new Problem(403,'Sesi foto sudah berakhir atau belum dibayar.');
-    if (delivery.status === 'accepted' && sameDigest(delivery.recipient_digest,recipientDigest)) return json({status:'accepted'});
-    if (delivery.status === 'sending' && now-delivery.updated_at < 30000) throw new Problem(409,'Email sedang dikirim. Tunggu sebentar.');
-    if (delivery.status === 'failed' && delivery.attempts < 3 && now-delivery.updated_at < 5000) throw new Problem(429,'Tunggu sebentar sebelum mencoba lagi.');
-    throw new Problem(409,'Pengiriman ulang tidak tersedia untuk sesi ini. Gunakan Unduh JPG.');
+  const expiresAt = order?.paid_at + PHOTO_LIFETIME;
+  if (!order?.paid_at || order.is_trial || expiresAt <= now || !['paid','completed'].includes(order.status) ||
+      (env.PAYMENT_MODE && order.mode !== env.PAYMENT_MODE)) throw new Problem(403,'Sesi foto belum dibayar atau sudah berakhir.');
+
+  const type = request.headers.get('Content-Type') || '';
+  if (!type.startsWith('multipart/form-data;')) throw new Problem(415,'Album harus berisi file JPG.');
+  const raw = await boundedBody(request,PHOTO_ALBUM_MAX);
+  let form;
+  try { form = await new Response(raw,{headers:{'Content-Type':type}}).formData(); }
+  catch { throw new Problem(400,'Format album tidak valid.'); }
+  const names = Object.keys(ALBUM_FILES);
+  if ([...form.keys()].length !== names.length) throw new Problem(400,'Sertakan tiga pose dan satu lembar cetak.');
+  const files = {};
+  const fingerprints = [];
+  for (const name of names) {
+    const values = form.getAll(name);
+    const file = values[0];
+    if (values.length !== 1 || typeof file === 'string' || file.type !== 'image/jpeg') throw new Problem(415,'Semua file harus berupa JPG.');
+    if (file.size > ALBUM_FILES[name]) throw new Problem(413,'File album terlalu besar. Gunakan Unduh JPG.');
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (bytes[0]!==255 || bytes[1]!==216 || bytes[2]!==255 || bytes.at(-2)!==255 || bytes.at(-1)!==217) throw new Problem(415,'File JPG tidak valid.');
+    files[name]=file;
+    fingerprints.push(hex(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))));
   }
-  let outcome = 'uncertain';
-  try { outcome = await env.PHOTO_EMAIL({recipient,jpeg}); }
-  catch {}
-  await env.DB.prepare('UPDATE photo_email_deliveries SET status=?, updated_at=? WHERE order_id=?')
-    .bind(outcome,Date.now(),id).run();
-  if (outcome === 'accepted') return json({status:'accepted'});
-  if (outcome === 'failed') throw new Problem(502,'Email gagal dikirim. Periksa alamat, lalu coba lagi atau unduh JPG.');
-  throw new Problem(502,'Status email belum bisa dipastikan. Cek inbox atau gunakan Unduh JPG.');
+
+  const key = await hash(JSON.stringify([id,...fingerprints]));
+  const folder = 'photobox/'+order.mode+'/'+key;
+  const ready = ()=>json({url:env.PHOTO_ALBUMS.archive(folder,expiresAt),expiresAt});
+  let claimed = await env.DB.prepare(`WITH slots(slot) AS (VALUES (1),(2),(3))
+    INSERT INTO photo_albums (album_key,order_id,slot,status,updated_at)
+    SELECT ?,?,slots.slot,'uploading',? FROM slots
+    WHERE NOT EXISTS (SELECT 1 FROM photo_albums WHERE order_id=? AND slot=slots.slot)
+    ORDER BY slots.slot LIMIT 1 ON CONFLICT DO NOTHING`).bind(key,id,now,id).run();
+  if (!claimed.meta.changes) {
+    const existing = await env.DB.prepare('SELECT status FROM photo_albums WHERE album_key=? AND order_id=?').bind(key,id).first();
+    if (!existing) throw new Problem(409,'Slot album sesi ini sudah penuh atau sedang dipakai. Coba lagi atau unduh JPG.');
+    if (existing.status === 'ready') return ready();
+    claimed = await env.DB.prepare(`UPDATE photo_albums SET status='uploading',updated_at=?,attempts=attempts+1
+      WHERE album_key=? AND attempts<3 AND (status='failed' OR (status='uploading' AND updated_at<=?))`).bind(now,key,now-60000).run();
+    if (!claimed.meta.changes) throw new Problem(409,'Album sedang disiapkan atau batas percobaan tercapai. Gunakan Unduh JPG jika perlu.');
+  }
+
+  try { await env.PHOTO_ALBUMS.upload(folder,files); }
+  catch {
+    await env.DB.prepare("UPDATE photo_albums SET status='failed',updated_at=? WHERE album_key=?").bind(Date.now(),key).run();
+    throw new Problem(502,'Album belum berhasil dibuat. Coba lagi atau gunakan Unduh JPG.');
+  }
+  await env.DB.prepare("UPDATE photo_albums SET status='ready',updated_at=? WHERE album_key=?").bind(Date.now(),key).run();
+  return ready();
 }

@@ -402,9 +402,6 @@ body[data-screen="result"] .result-controls .primary:hover:not(:disabled) { back
   to { transform: translateY(var(--drift-height)) var(--print-rest); }
 }
 .home-copy .hero-start { letter-spacing: .025em; font-weight: 700; }
-#email-confirm strong { overflow-wrap: anywhere; }
-#email-photo-form input { min-height: 48px; }
-#email-photo-form .primary { margin-top: 8px; }
 
 @media screen and (orientation:portrait) {
   .obor-home {
@@ -462,4 +459,17 @@ body[data-screen="result"] .result-controls .primary:hover:not(:disabled) { back
     margin: 10px 0 0;
   }
   .result-actions #download-button:last-child { grid-column: 1 / -1; }
+}
+
+
+.obor-home { cursor: pointer; }
+.studio-tabs { display:flex; gap:8px; margin:0 0 12px; }
+.studio-tabs .pill { min-height:44px; color:var(--session-button-text); background:var(--paper); }
+.studio-tabs .pill[aria-pressed="true"] { background:var(--session-button); font-weight:700; }
+.retake-options { display:flex; gap:8px; flex-wrap:wrap; }
+.album-output { display:grid; justify-items:center; gap:8px; margin-top:12px; }
+.album-output img { width:min(78vw,320px); height:auto; image-rendering:pixelated; }
+.album-output a { color:var(--accent); padding:10px; }
+@media screen and (min-width: 740px) and (max-width: 1500px) and (max-height: 1400px) {
+  #studio .camera-stage { height:clamp(220px,calc(100svh - 475px),650px); }
 }

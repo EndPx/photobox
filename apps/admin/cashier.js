@@ -119,7 +119,7 @@ async function dashboard(message='', snapshot) {
   for (const promo of data.promos) {
     const row = document.createElement('div');
     row.className = 'promo-row';
-    const code = promo.code.slice(0,4)+'-'+promo.code.slice(4);
+    const code = promo.code.length===8 ? promo.code.slice(0,4)+'-'+promo.code.slice(4) : promo.code;
     const label = document.createElement('strong');
     label.textContent = code;
     const copy = document.createElement('button');

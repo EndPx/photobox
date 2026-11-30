@@ -22,14 +22,13 @@ const checkout = createCheckout({
   },
   onHome:() => resetHome()
 });
-let state={screen:'home',layout:'strip',frame:FRAMES[0].id,copies:1,filter:'original',editorTab:'frame',editPose:0,edits:[],demo:false,photos:[],stream:null,busy:false,sessionId:null,ready:false,result:null,file:null};
+let state={screen:'home',studioView:'capture',retake:null,layout:'strip',frame:FRAMES[0].id,copies:1,filter:'original',editorTab:'frame',editPose:0,edits:[],demo:false,photos:[],stream:null,busy:false,sessionId:null,ready:false,result:null,file:null};
 let timer,run=0,toastTimer;
 const money=n=>new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(n);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function toast(text,duration=4500){$('#toast').textContent=text;$('#toast').classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('visible'),duration)}
 function bind(id,fn){const el=document.getElementById(id);if(el)el.addEventListener('click',fn)}
 function stopCamera(){run++;clearTimeout(timer);state.busy=false;if(state.stream)state.stream.getTracks().forEach(t=>t.stop());state.stream=null;state.ready=false;}
-function top(title,description,step){return `<div class="page-top"><div><div class="eyebrow">${state.demo?'<span class="demo-badge">MODE DEMO · tanpa transaksi</span>':`<span class="tiny-star" aria-hidden="true">${step===1?'✦':'✳'}</span> PHOTOBOX SESSION`}</div><h1>${title}</h1><p>${description}</p></div><nav class="stepper" aria-label="Tahapan sesi">${['Pembayaran','Ambil foto','Simpan hasil'].map((x,i)=>`<span class="${step===i?'active':''}" ${step===i?'aria-current="step"':''}><b>${i+1}</b>${x}</span>`).join('')}</nav></div>`;}
 function frameOptions() {
   return `<div class="frame-options">${FRAMES.map(frame=>`
     <button class="frame-option ${state.frame===frame.id?'selected':''}" data-frame="${frame.id}" aria-pressed="${state.frame===frame.id}">
@@ -81,13 +80,12 @@ function markKioskActivity() {
 }
 
 function render() {
-  document.body.dataset.screen = state.screen;
+  document.body.dataset.screen = state.screen==='studio' ? state.studioView : state.screen;
   checkKioskIdle();
   if (state.result) $('#print-image').src = state.result;
   else $('#print-image').removeAttribute('src');
   if (state.screen === 'home') home();
-  if (state.screen === 'capture') captureScreen();
-  if (state.screen === 'result') resultScreen();
+  if (state.screen === 'studio') studioScreen();
   if (state.screen === 'finish') finishScreen();
 }
 function homeFrame(frame,layer) {
@@ -111,7 +109,7 @@ function home() {
     <div class="home-copy">
       <h1>Photobox</h1>
       <p class="home-subtitle">Tiga pose. Satu kenangan.</p>
-      <button class="primary hero-start" id="start-button">${checkout.hasActive()?'Lanjutkan sesi':'Mulai sesi foto'}</button>
+      <button class="primary hero-start" id="start-button">${checkout.hasActive()?'Lanjutkan sesi':'Tap to Start'}</button>
       <p class="home-price">${money(settings.price)} per sesi</p>
     </div>
     <div class="home-art" aria-hidden="true">
@@ -123,6 +121,7 @@ function home() {
   for (const frame of FRAMES) loadFrame(frame).catch(()=>{});
 }
 async function newSession(demo) {
+  if ($('#start-button')?.disabled) return;
   stopCamera();
   checkout.hide();
   Object.assign(state,{
@@ -146,22 +145,138 @@ async function newSession(demo) {
 }
 function openModal(html){$('#modal-content').innerHTML=html;if(!modal.open)modal.showModal();bind('close-modal',()=>modal.close())}
 function closeButton(){return '<button class="icon-button" id="close-modal" aria-label="Tutup">×</button>'}
-function startCapture(){state.screen='capture';state.photos=[];state.result=null;state.file=null;state.filter='original';state.editorTab='frame';state.editPose=0;state.edits=[];render();window.scrollTo(0,0);if(state.demo){state.ready=true;drawDemoLive();updateCameraControls();}}
-function captureScreen(){const count=poseCount(state.layout);app.innerHTML=top('Sedikit senyum, yuk.','Bersiap di depan kamera. Hitung mundur berjalan saat kamu menekan Mulai Foto.',1)+`<div class="camera-layout"><div><div class="camera-stage" id="camera-stage">${state.demo?'<canvas id="demo-live" width="1000" height="750"></canvas>':'<video id="camera-video" autoplay playsinline muted></video><div class="camera-idle" id="camera-idle"><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="7" y="16" width="50" height="37" rx="5"/><path d="m20 16 5-8h14l5 8"/><circle cx="32" cy="34" r="12"/></svg><h2>Siapkan pose terbaikmu.</h2><p id="camera-message">Izinkan akses kamera. Kamera hanya aktif selama sesi foto.</p><button class="secondary" id="enable-camera">Aktifkan kamera</button></div>'}<div class="camera-overlay"></div><span class="camera-caption">${state.demo?'Ilustrasi demo':'Kamera belum aktif'} · ${count} pose</span><div class="countdown" id="countdown" style="display:none"></div></div><div class="camera-toolbar"><div class="camera-status" id="camera-status"><strong>Pose 1 dari ${count}</strong>Countdown ${settings.countdown} detik per pose</div><div class="button-row">${state.demo?'':'<button class="secondary" id="switch-camera" disabled>Balik kamera</button>'}<button class="primary" id="take-photos" ${state.demo?'':'disabled'}>Mulai Foto</button></div></div><p class="photo-note">${state.demo?'Mode demo menggunakan ilustrasi. Tidak mengakses kamera atau mencatat pendapatan.':'Foto diproses di perangkat ini. Hasil foto tidak disimpan di rekap; unduh sebelum mengakhiri sesi.'}</p>${state.demo?'':`<label class="quiet upload-label">Pakai foto dari perangkat<input id="upload-photos" type="file" accept="image/*" multiple hidden></label>`}</div><aside class="camera-sidebar" id="camera-thumbs">${Array.from({length:count},(_,i)=>`<div class="shot-thumb"><span>${i+1}</span><div class="shot-placeholder" aria-hidden="true">✦</div></div>`).join('')}<button class="primary" id="review-button" disabled>Lihat hasil</button></aside></div><button class="quiet" id="cancel-session">${state.demo?'Kembali ke awal':'Jeda sesi'}</button>`;
-bind('enable-camera',()=>enableCamera());bind('switch-camera',()=>enableCamera(state.facing==='environment'?'user':'environment'));bind('take-photos',()=>takeSequence());bind('review-button',()=>{if(state.photos.length===count){stopCamera();state.screen='result';render();window.scrollTo(0,0)}});bind('cancel-session',()=>exitSession());const upload=$('#upload-photos');if(upload)upload.addEventListener('change',uploadPhotos);$('#countdown').style.display='none';}
-async function enableCamera(facing='user'){if(state.busy)return;const btn=$('#enable-camera');if(btn){btn.disabled=true;btn.textContent='Membuka kamera…'}const token=++run;if(state.stream)state.stream.getTracks().forEach(t=>t.stop());state.stream=null;state.ready=false;updateCameraControls();try{if(!navigator.mediaDevices?.getUserMedia)throw new Error('unsupported');const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1920},height:{ideal:1440}}});if(token!==run||state.screen!=='capture'){stream.getTracks().forEach(t=>t.stop());return;}state.stream=stream;facing=stream.getVideoTracks()[0]?.getSettings().facingMode||facing;state.facing=facing;const video=$('#camera-video');video.srcObject=stream;await video.play();if(token!==run)return;state.ready=true;video.classList.toggle('mirror',settings.mirror&&facing==='user');$('#camera-idle').hidden=true;$('.camera-caption').textContent=(facing==='user'?'Kamera depan':'Kamera belakang')+' · '+poseCount(state.layout)+' pose';updateCameraControls();}catch(error){if(token!==run)return;state.ready=false;if(state.stream)state.stream.getTracks().forEach(t=>t.stop());state.stream=null;$('#camera-idle').hidden=false;$('#camera-message').textContent=error.name==='NotAllowedError'?'Akses kamera belum diizinkan. Buka pengaturan situs di Safari, izinkan kamera, lalu coba lagi.':error.name==='NotFoundError'?'Kamera tidak ditemukan. Sambungkan kamera atau pilih foto dari perangkat.':'Kamera belum bisa dibuka. Coba Safari lewat HTTPS dan tutup aplikasi lain yang memakai kamera.';if(btn){btn.disabled=false;btn.textContent='Coba kamera lagi'}updateCameraControls();}}
-function updateCameraControls(){const count=poseCount(state.layout),take=$('#take-photos');if(!take)return;take.disabled=!state.ready||state.busy||state.photos.length===count;const swap=$('#switch-camera');if(swap)swap.disabled=!state.ready||state.busy;$('#review-button').disabled=state.photos.length!==count||state.busy;$('#cancel-session').disabled=state.busy;$('#brand-home').disabled=state.busy;const upload=$('#upload-photos');if(upload)upload.disabled=state.busy;take.textContent=state.photos.length===count?'Semua pose sudah diambil':state.busy?'Sesi berjalan…' : `Mulai Foto`;}
+function startCapture() {
+  Object.assign(state,{screen:'studio',studioView:'capture',retake:null,photos:[],result:null,file:null,
+    filter:'original',editorTab:'frame',editPose:0,edits:[]});
+  render();
+  window.scrollTo(0,0);
+}
+
+function studioScreen() {
+  app.innerHTML = `<section id="studio" aria-label="Studio foto PhotoBox">
+    <div class="page-top"><div><h1>Studio foto</h1><p>Ambil pose, edit hasil, dan cetak di layar ini.</p></div></div>
+    <nav class="studio-tabs" aria-label="Tampilan studio">
+      <button class="pill" id="studio-camera">Foto</button>
+      <button class="pill" id="review-button">Edit &amp; cetak</button>
+    </nav>
+    <div id="studio-pane"></div>
+  </section>`;
+  bind('studio-camera',()=>{if(state.studioView==='result') openRetakeDialog();});
+  bind('review-button',()=>{
+    if (state.busy || state.photos.length!==poseCount(state.layout) || state.studioView==='result') return;
+    showStudioView('result');
+  });
+  showStudioView(state.studioView);
+}
+
+function showStudioView(view) {
+  stopCamera();
+  state.studioView = view;
+  $('#brand-home').disabled=false;
+  document.body.dataset.screen = view;
+  $('#studio-camera').setAttribute('aria-pressed',view==='capture');
+  $('#review-button').setAttribute('aria-pressed',view==='result');
+  if (view==='capture') {
+    captureScreen();
+    if (state.demo) {state.ready=true;drawDemoLive();updateCameraControls();}
+  } else {
+    state.retake=null;
+    $('#review-button').disabled=false;
+    resultScreen();
+  }
+}
+function captureScreen(){const count=poseCount(state.layout);$('#studio-pane').innerHTML=`<div class="camera-layout"><div><div class="camera-stage" id="camera-stage">${state.demo?'<canvas id="demo-live" width="1000" height="750"></canvas>':'<video id="camera-video" autoplay playsinline muted></video><div class="camera-idle" id="camera-idle"><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="7" y="16" width="50" height="37" rx="5"/><path d="m20 16 5-8h14l5 8"/><circle cx="32" cy="34" r="12"/></svg><h2>Siapkan pose terbaikmu.</h2><p id="camera-message">Izinkan akses kamera. Kamera hanya aktif selama sesi foto.</p><button class="secondary" id="enable-camera">Aktifkan kamera</button></div>'}<div class="camera-overlay"></div><span class="camera-caption">${state.demo?'Ilustrasi demo':'Kamera belum aktif'} · ${count} pose</span><div class="countdown" id="countdown" style="display:none"></div></div><div class="camera-toolbar"><div class="camera-status" id="camera-status"><strong>Pose 1 dari ${count}</strong>Countdown ${settings.countdown} detik per pose</div><div class="button-row">${state.demo?'':'<button class="secondary" id="switch-camera" disabled>Balik kamera</button>'}<button class="primary" id="take-photos" ${state.demo?'':'disabled'}>Mulai Foto</button></div></div><p class="photo-note">${state.demo?'Mode demo menggunakan ilustrasi. Tidak mengakses kamera atau mencatat pendapatan.':'Foto diproses di perangkat ini. Hasil foto tidak disimpan di rekap; unduh sebelum mengakhiri sesi.'}</p>${state.demo?'':`<label class="quiet upload-label">Pakai foto dari perangkat<input id="upload-photos" type="file" accept="image/*" multiple hidden></label>`}</div><aside class="camera-sidebar" id="camera-thumbs">${Array.from({length:count},(_,i)=>`<div class="shot-thumb"><span>${i+1}</span><div class="shot-placeholder" aria-hidden="true">✦</div></div>`).join('')}</aside></div><button class="quiet" id="cancel-session">${state.retake?'Batalkan foto ulang':state.demo?'Kembali ke awal':'Jeda sesi'}</button>`;
+bind('enable-camera',()=>enableCamera());bind('switch-camera',()=>enableCamera(state.facing==='environment'?'user':'environment'));bind('take-photos',()=>takeSequence());bind('cancel-session',()=>state.retake?showStudioView('result'):exitSession());
+updateThumbs();
+updateCameraControls();
+const upload=$('#upload-photos');if(upload)upload.addEventListener('change',uploadPhotos);$('#countdown').style.display='none';}
+async function enableCamera(facing='user'){if(state.busy)return;const btn=$('#enable-camera');if(btn){btn.disabled=true;btn.textContent='Membuka kamera…'}const token=++run;if(state.stream)state.stream.getTracks().forEach(t=>t.stop());state.stream=null;state.ready=false;updateCameraControls();try{if(!navigator.mediaDevices?.getUserMedia)throw new Error('unsupported');const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1920},height:{ideal:1440}}});if(token!==run||(state.screen!=='studio'||state.studioView!=='capture')){stream.getTracks().forEach(t=>t.stop());return;}state.stream=stream;facing=stream.getVideoTracks()[0]?.getSettings().facingMode||facing;state.facing=facing;const video=$('#camera-video');video.srcObject=stream;await video.play();if(token!==run)return;state.ready=true;video.classList.toggle('mirror',settings.mirror&&facing==='user');$('#camera-idle').hidden=true;$('.camera-caption').textContent=(facing==='user'?'Kamera depan':'Kamera belakang')+' · '+poseCount(state.layout)+' pose';updateCameraControls();}catch(error){if(token!==run)return;state.ready=false;if(state.stream)state.stream.getTracks().forEach(t=>t.stop());state.stream=null;$('#camera-idle').hidden=false;$('#camera-message').textContent=error.name==='NotAllowedError'?'Akses kamera belum diizinkan. Buka pengaturan situs di Safari, izinkan kamera, lalu coba lagi.':error.name==='NotFoundError'?'Kamera tidak ditemukan. Sambungkan kamera atau pilih foto dari perangkat.':'Kamera belum bisa dibuka. Coba Safari lewat HTTPS dan tutup aplikasi lain yang memakai kamera.';if(btn){btn.disabled=false;btn.textContent='Coba kamera lagi'}updateCameraControls();}}
+function updateCameraControls() {
+  const take = $('#take-photos');
+  if (!take) return;
+  const count = poseCount(state.layout);
+  const complete = !state.retake && state.photos.length===count;
+  take.disabled = !state.ready || state.busy || complete;
+  take.textContent = complete ? 'Semua pose sudah diambil' : state.busy ? 'Sedang mengambil foto…' : 'Mulai Foto';
+  const swap = $('#switch-camera');
+  if (swap) swap.disabled=!state.ready || state.busy;
+  $('#review-button').disabled=state.photos.length!==count || state.busy;
+  $('#cancel-session').disabled=state.busy;
+  $('#brand-home').disabled=state.busy;
+  const upload = $('#upload-photos');
+  if (upload) upload.disabled=state.busy || Boolean(state.retake);
+}
 function drawDemoLive(){const el=$('#demo-live');if(!el)return;el.getContext('2d').drawImage(demoPhoto(state.photos.length),0,0,el.width,el.height)}
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-async function takeSequence(){if(state.busy||!state.ready)return;state.busy=true;const token=run;updateCameraControls();try{const count=poseCount(state.layout);for(let i=state.photos.length;i<count;i++){if(token!==run||state.screen!=='capture')return;$('#camera-status').innerHTML=`<strong>Pose ${i+1} dari ${count}</strong>${i===0?'Siap-siap…':'Ganti pose, yuk!'}`;if(state.demo)drawDemoLive();const clock=$('#countdown');clock.style.display='grid';for(let n=settings.countdown;n>0;n--){clock.textContent=n;await delay(1000);if(token!==run)return;}clock.style.display='none';let shot;if(state.demo){shot=demoPhoto(i)}else{const v=$('#camera-video');if(!v.videoWidth||state.stream?.getVideoTracks()[0]?.readyState!=='live')throw new Error('Kamera terhenti.');shot=document.createElement('canvas');shot.width=v.videoWidth;shot.height=v.videoHeight;const ctx=shot.getContext('2d');if(settings.mirror&&state.facing==='user'){ctx.translate(shot.width,0);ctx.scale(-1,1)}ctx.drawImage(v,0,0);}state.photos.push(shot);updateThumbs();const flash=document.createElement('div');flash.className='countdown flash';$('#camera-stage').append(flash);setTimeout(()=>flash.remove(),400);await delay(800);if(token!==run)return;}$('#camera-status').innerHTML='<strong>Semua pose sudah diambil.</strong>Lihat hasil untuk memilih filter dan menyimpan foto.';}catch(e){toast('Foto terhenti. Coba lagi atau gunakan foto dari perangkat.');}finally{if(token===run){state.busy=false;$('#countdown').style.display='none';updateCameraControls();$('#brand-home').disabled=false;}}}
-function updateThumbs(){document.querySelectorAll('.shot-thumb').forEach((el,i)=>{if(state.photos[i])el.innerHTML=`<span>${i+1}</span><img src="${state.photos[i].toDataURL('image/jpeg',.75)}" alt="Pose ${i+1}">`;});}
-async function uploadPhotos(e){const files=[...e.target.files],count=poseCount(state.layout);e.target.value='';if(files.length!==count){toast(`Pilih tepat ${count} foto untuk layout ini.`);return;}state.busy=true;updateCameraControls();const token=run;try{const photos=[];for(const file of files){if(file.size>25000000)throw new Error('large');const url=URL.createObjectURL(file);try{const img=await new Promise((resolve,reject)=>{const x=new Image();x.onload=()=>resolve(x);x.onerror=reject;x.src=url});if(token!==run)return;const scale=Math.min(1,2200/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);c.getContext('2d').drawImage(img,0,0,c.width,c.height);photos.push(c);}finally{URL.revokeObjectURL(url)}}state.photos=photos;updateThumbs();$('#camera-status').innerHTML='<strong>Foto berhasil dipilih.</strong>Klik Lihat hasil untuk melanjutkan.';}catch{toast('Foto tidak bisa dibuka. Gunakan JPG/PNG dengan ukuran maksimal 25 MB per foto.')}finally{if(token===run){state.busy=false;updateCameraControls();$('#brand-home').disabled=false;}}}
+async function takeSequence() {
+  if (state.busy || !state.ready) return;
+  state.busy=true;
+  const token=run;
+  const count=poseCount(state.layout);
+  const indices=state.retake || Array.from({length:count-state.photos.length},(_,index)=>index+state.photos.length);
+  const replacement=[...state.photos];
+  updateCameraControls();
+  try {
+    for (const index of indices) {
+      if (token!==run || state.screen!=='studio' || state.studioView!=='capture') return;
+      $('#camera-status').innerHTML=`<strong>Pose ${index+1} dari ${count}</strong>Siap-siap…`;
+      if(state.demo)drawDemoLive();
+      const clock=$('#countdown');
+      clock.style.display='grid';
+      for(let n=settings.countdown;n>0;n--){
+        clock.textContent=n;
+        await delay(1000);
+        if(token!==run)return;
+      }
+      clock.style.display='none';
+      let shot;
+      if(state.demo)shot=demoPhoto(index);
+      else {
+        const video=$('#camera-video');
+        if(!video.videoWidth||state.stream?.getVideoTracks()[0]?.readyState!=='live')throw new Error();
+        shot=document.createElement('canvas');
+        shot.width=video.videoWidth;
+        shot.height=video.videoHeight;
+        const ctx=shot.getContext('2d');
+        if(settings.mirror&&state.facing==='user'){
+          ctx.translate(shot.width,0);
+          ctx.scale(-1,1);
+        }
+        ctx.drawImage(video,0,0);
+      }
+      replacement[index]=shot;
+      if (!state.retake) state.photos[index]=shot;
+      updateThumbs(replacement);
+      const flash=document.createElement('div');
+      flash.className='countdown flash';
+      $('#camera-stage').append(flash);
+      setTimeout(()=>flash.remove(),400);
+      await delay(800);
+      if(token!==run)return;
+    }
+    if(state.retake) {
+      state.photos=replacement;
+      for(const index of indices) state.edits[index]=null;
+    }
+    showStudioView('result');
+  } catch {
+    toast('Foto terhenti. Aktifkan kamera dan coba lagi.');
+  } finally {
+    if(token===run){
+      state.busy=false;
+      $('#countdown').style.display='none';
+      updateCameraControls();
+    }
+  }
+}
+function updateThumbs(photos=state.photos){document.querySelectorAll('.shot-thumb').forEach((el,i)=>{if(photos[i])el.innerHTML=`<span>${i+1}</span><img src="${photos[i].toDataURL('image/jpeg',.75)}" alt="Pose ${i+1}">`;});}
+async function uploadPhotos(e){const files=[...e.target.files],count=poseCount(state.layout);e.target.value='';if(files.length!==count){toast(`Pilih tepat ${count} foto untuk layout ini.`);return;}state.busy=true;updateCameraControls();const token=run;try{const photos=[];for(const file of files){if(file.size>25000000)throw new Error('large');const url=URL.createObjectURL(file);try{const img=await new Promise((resolve,reject)=>{const x=new Image();x.onload=()=>resolve(x);x.onerror=reject;x.src=url});if(token!==run)return;const scale=Math.min(1,2200/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);c.getContext('2d').drawImage(img,0,0,c.width,c.height);photos.push(c);}finally{URL.revokeObjectURL(url)}}state.photos=photos;showStudioView('result');}catch{toast('Foto tidak bisa dibuka. Gunakan JPG/PNG dengan ukuran maksimal 25 MB per foto.')}finally{if(token===run){state.busy=false;updateCameraControls();$('#brand-home').disabled=false;}}}
 const defaultEdit = {zoom:1,x:0,y:0};
 
 function resultScreen() {
   const photoThumb = state.photos[0].toDataURL('image/jpeg',.55);
   const edit = state.edits[state.editPose] || defaultEdit;
-  app.innerHTML = top('Ruang edit foto','Simpan versi yang paling kamu suka.',2)+`
+  $('#studio-pane').innerHTML = `
     <div class="result-grid">
       <div class="preview-board result-board">
         <img class="sheet-preview" id="result-preview" alt="Pratinjau lembar cetak" hidden>
@@ -194,10 +309,10 @@ function resultScreen() {
         <div class="result-actions">
           <button class="primary" id="print-button">Cetak foto</button>
           <button class="secondary" id="download-button">Unduh JPG</button>
-          ${state.sessionId && shopConfig?.photoEmail?'<button class="secondary" id="share-button">Kirim ke email</button>':''}
+          ${state.sessionId && shopConfig?.photoAlbum?'<button class="secondary" id="share-button">QR unduhan</button>':''}
         </div>
         <div class="footer-actions">
-          <button class="retake" id="retake-button">Ulangi semua pose</button>
+          <button class="retake" id="retake-button">Foto ulang</button>
           <button class="quiet" id="finish-button">Selesaikan sesi</button>
         </div>
       </div>
@@ -245,15 +360,8 @@ function resultScreen() {
 
   bind('print-button',()=>{if(state.result)window.print()});
   bind('download-button',downloadResult);
-  bind('share-button',openEmailDialog);
-  bind('retake-button',()=>{
-    openModal(`<div class="modal-head"><h2>Ambil ulang semua pose?</h2>${closeButton()}</div>
-      <p>Foto sesi ini akan diganti. Unduh dulu kalau ingin menyimpan hasil saat ini.</p>
-      <div class="modal-actions"><button class="secondary" id="keep-photos">Simpan yang ini</button><button class="primary" id="confirm-retake">Ulangi pose</button></div>
-    `);
-    bind('keep-photos',()=>modal.close());
-    bind('confirm-retake',()=>{modal.close();startCapture()});
-  });
+  bind('share-button',openAlbumDialog);
+  bind('retake-button',openRetakeDialog);
   bind('finish-button',finishConfirm);
 }
 
@@ -269,7 +377,7 @@ async function updateResult() {
   state.result = null;
   state.file = null;
   status.textContent = 'Menyiapkan frame…';
-  const isCurrent = ()=>token===renderToken && state.screen==='result' && preview.isConnected;
+  const isCurrent = ()=>token===renderToken && state.screen==='studio' && state.studioView==='result' && preview.isConnected;
   try {
     const [artwork,paperTexture] = await Promise.all([
       loadFrame(frame),
@@ -306,69 +414,88 @@ function filename() {
   return `simpang-samping-obor-${state.frame}-${date}${state.demo?'-demo':''}.jpg`;
 }
 function downloadResult(){if(!state.result)return;const a=document.createElement('a'),url=state.file?URL.createObjectURL(state.file):state.result;a.href=url;a.download=filename();document.body.append(a);a.click();a.remove();if(url.startsWith('blob:'))setTimeout(()=>URL.revokeObjectURL(url),60000);toast('Jika foto terbuka di tab baru, gunakan Bagikan → Simpan Gambar.');}
-function openEmailDialog() {
-  const file = state.file;
-  const sessionId = state.sessionId;
-  if (!file || !sessionId) return;
+function openRetakeDialog() {
+  openModal(`<div class="modal-head"><h2>Foto ulang</h2>${closeButton()}</div>
+    <p>Pilih pose yang ingin diambil ulang. Foto lama tetap tersedia sampai foto pengganti berhasil diambil.</p>
+    <div class="retake-options">
+      ${state.photos.map((_,index)=>`<button class="secondary" data-retake="${index}">Pose ${index+1}</button>`).join('')}
+      <button class="primary" data-retake="all">Ulangi semua pose</button>
+    </div>`);
+  modal.querySelectorAll('[data-retake]').forEach(button=>button.addEventListener('click',()=>{
+    state.retake = button.dataset.retake==='all' ? state.photos.map((_,index)=>index) : [Number(button.dataset.retake)];
+    modal.close();
+    showStudioView('capture');
+    if (!state.demo) enableCamera(state.facing || 'user');
+  }));
+}
 
-  openModal(`<div class="modal-head"><h2>Kirim ke email</h2>${closeButton()}</div>
-    <p>Hasil edit akan dikirim sebagai lampiran JPG.</p>
-    <form id="email-photo-form">
-      <label class="form-field">Alamat email
-        <input type="email" name="recipient" required maxlength="254" inputmode="email" autocomplete="off" autocapitalize="none" spellcheck="false">
-      </label>
-      <button class="primary" type="submit">Periksa alamat</button>
-    </form>
-    <div id="email-confirm" hidden>
-      <p>Kirim foto ke <strong id="email-recipient"></strong>?</p>
-      <div class="modal-actions">
-        <button class="secondary" id="edit-email">Ubah alamat</button>
-        <button class="primary" id="send-photo-email">Kirim JPG</button>
-      </div>
-    </div>
-    <p class="input-hint" id="email-result" role="status"></p>`);
-  const form = $('#email-photo-form');
-  const input = form.elements.recipient;
-  const confirm = $('#email-confirm');
-  const recipient = $('#email-recipient');
-  const status = $('#email-result');
-  form.addEventListener('submit',event=>{
-    event.preventDefault();
-    recipient.textContent = input.value.trim();
-    form.hidden = true;
-    confirm.hidden = false;
-    status.textContent = '';
-    $('#send-photo-email').focus();
+function albumJpeg(source,maxEdge,maxBytes) {
+  const width=source.naturalWidth || source.width;
+  const height=source.naturalHeight || source.height;
+  const scale=Math.min(1,maxEdge/Math.max(width,height));
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.round(width*scale);
+  canvas.height=Math.round(height*scale);
+  canvas.getContext('2d').drawImage(source,0,0,canvas.width,canvas.height);
+  return new Promise((resolve,reject)=>{
+    const encode=quality=>canvas.toBlob(blob=>{
+      if (blob && blob.size<=maxBytes) resolve(blob);
+      else if (quality>.6) encode(quality-.14);
+      else reject(new Error('File terlalu besar. Gunakan Unduh JPG.'));
+    },'image/jpeg',quality);
+    encode(.9);
   });
-  bind('edit-email',()=>{
-    confirm.hidden = true;
-    form.hidden = false;
-    input.focus();
-  });
-  bind('send-photo-email',async event=>{
-    const send = event.currentTarget;
-    const edit = $('#edit-email');
-    send.disabled = edit.disabled = true;
-    status.textContent = 'Mengirim JPG…';
+}
+
+function openAlbumDialog() {
+  if (!state.file || !state.sessionId) return;
+  const poses=[...state.photos];
+  const sheet=$('#result-preview');
+  const sessionId=state.sessionId;
+  openModal(`<div class="modal-head"><h2>Unduh foto ke HP</h2>${closeButton()}</div>
+    <p>QR membuka folder ZIP berisi tiga pose dan lembar cetak. Tautan berlaku hingga 24 jam sejak pembayaran.</p>
+    <button class="primary" id="create-album">Buat QR unduhan</button>
+    <div class="album-output" id="album-output" role="status"></div>`);
+  bind('create-album',async event=>{
+    const button=event.currentTarget;
+    const output=$('#album-output');
+    button.disabled=true;
+    output.textContent='Menyiapkan folder foto…';
     try {
-      const response = await fetch('/api/photo/email',{
-        method:'POST',headers:{'Content-Type':'image/jpeg','X-Photo-Session':sessionId,'X-Photo-Recipient':recipient.textContent},body:file
+      const [{default:qrCode},...blobs]=await Promise.all([
+        import('./qrcode.mjs'),
+        ...poses.map(pose=>albumJpeg(pose,1080,800000)),
+        albumJpeg(sheet,1748,1400000)
+      ]);
+      if(!output.isConnected || !modal.open)return;
+      const form=new FormData();
+      blobs.forEach((blob,index)=>{
+        const name=index<3?'pose-'+(index+1):'lembar-cetak';
+        form.set(name,blob,name+'.jpg');
       });
-      const result = await response.json();
-      if (!response.ok || result.status !== 'accepted') throw new Error(result.error);
-      confirm.hidden = true;
-      status.textContent = 'Foto diterima layanan email. Cek inbox atau folder spam.';
-    } catch (error) {
-      status.textContent = error.message || 'Email belum terkirim. Coba lagi atau unduh JPG.';
-      send.disabled = edit.disabled = false;
+      const response=await fetch('/api/photo/album',{method:'POST',headers:{'X-Photo-Session':sessionId},body:form});
+      const result=await response.json();
+      if(!response.ok)throw new Error(result.error);
+      if(!output.isConnected || !modal.open)return;
+      const url=new URL(result.url);
+      if(url.protocol!=='https:' || url.hostname!=='api.cloudinary.com')throw new Error('Tautan album belum siap.');
+      const qr=qrCode(0,'M');
+      qr.addData(url.href);
+      qr.make();
+      const image=document.createElement('img');
+      image.alt='Pindai untuk mengunduh folder foto';
+      image.src=qr.createDataURL(5,20);
+      const link=document.createElement('a');
+      link.href=url.href;
+      link.textContent='Unduh folder ZIP';
+      link.rel='noreferrer';
+      output.replaceChildren(image,link);
+      button.hidden=true;
+    } catch(error) {
+      output.textContent=error.message || 'QR belum bisa dibuat. Coba lagi.';
+      button.disabled=false;
     }
   });
-  modal.addEventListener('close',()=>{
-    form.reset();
-    recipient.textContent = '';
-    status.textContent = '';
-  },{once:true});
-  input.focus();
 }
 
 function finishConfirm() {
@@ -386,7 +513,7 @@ function finishConfirm() {
     finally { button.disabled = false; }
   });
 }
-function finishScreen(){app.innerHTML=`<section class="finish"><div class="finish-icon" aria-hidden="true">✳</div><div class="eyebrow" style="justify-content:center">SAMPAI MAMPIR LAGI</div><h1>Momenmu, sudah dibungkus.</h1><p>Terima kasih sudah berbagi tawa di ${esc(settings.brand)}.<br>Yang kecil begini, kadang paling lama diingat.</p><img class="mini-result" src="${state.result||''}" alt="Hasil sesi photobox"><div class="button-row"><button class="primary" id="next-session">Kembali ke awal</button><button class="secondary" id="back-result">Lihat hasil lagi</button></div></section>`;bind('next-session',()=>resetHome());bind('back-result',()=>{state.screen='result';render()})}
+function finishScreen(){app.innerHTML=`<section class="finish"><div class="finish-icon" aria-hidden="true">✳</div><div class="eyebrow" style="justify-content:center">SAMPAI MAMPIR LAGI</div><h1>Momenmu, sudah dibungkus.</h1><p>Terima kasih sudah berbagi tawa di ${esc(settings.brand)}.<br>Yang kecil begini, kadang paling lama diingat.</p><img class="mini-result" src="${state.result||''}" alt="Hasil sesi photobox"><div class="button-row"><button class="primary" id="next-session">Kembali ke awal</button><button class="secondary" id="back-result">Lihat hasil lagi</button></div></section>`;bind('next-session',()=>resetHome());bind('back-result',()=>{state.screen='studio';state.studioView='result';render()})}
 function exitSession() {
   if (state.screen === 'home') return;
   if (state.screen === 'payment' && checkout.hasActive()) {
@@ -405,7 +532,7 @@ function help() {
     ? 'Untuk mode uji, pindai QRIS menggunakan simulator resmi Midtrans Sandbox.'
     : 'Buka QRIS dan ikuti petunjuk pembayaran yang tampil.';
   openModal(`<div class="modal-head"><h2>Cara pakai Photobox</h2>${closeButton()}</div>
-    <ol class="help-list"><li>Tekan Mulai sesi foto. Kalau punya kode promo dari kasir, masukkan sebelum membuka QRIS.</li><li>${paymentHint}</li><li>Aktifkan kamera dan tekan Mulai Foto untuk hitung mundur. Ada 3 pose.</li><li>Ambil ulang jika perlu, pilih frame, lalu cetak atau unduh JPG.</li></ol>
+    <ol class="help-list"><li>Ketuk layar untuk mulai. Kalau punya kode promo dari kasir, masukkan sebelum membuka QRIS.</li><li>${paymentHint}</li><li>Aktifkan kamera dan tekan Mulai Foto untuk hitung mundur. Ada 3 pose.</li><li>Ambil ulang jika perlu, pilih frame, lalu cetak atau unduh JPG.</li></ol>
     <p>Hasil foto dibuat di perangkat ini. Simpan sebelum sesi ditutup.</p>
     <button class="primary" id="help-done">Siap</button>`);
   bind('help-done',()=>modal.close());
@@ -414,7 +541,7 @@ function demoPhoto(index){const c=document.createElement('canvas');c.width=1000;
 function person(x,cx,cy,shirt,hair,pose,second){x.save();x.translate(cx,cy);x.rotate((pose%3-1)*(second?-.06:.06));x.fillStyle=shirt;x.beginPath();x.ellipse(0,270,180,225,0,0,Math.PI*2);x.fill();x.fillStyle='#c18b68';x.fillRect(-30,50,60,95);x.fillStyle=hair;x.beginPath();x.ellipse(0,-47,107,144,0,0,Math.PI*2);x.fill();x.fillStyle=second?'#dba47e':'#d4a17f';x.beginPath();x.ellipse(0,-13,86,112,0,0,Math.PI*2);x.fill();x.fillStyle=hair;x.beginPath();x.ellipse(-10,-101,95,48,-.16,0,Math.PI*2);x.fill();if(second){x.fillRect(67,-84,32,205);x.fillRect(-102,-80,30,190)}x.strokeStyle='#352b26';x.lineWidth=6;x.lineCap='round';for(const ex of [-32,32]){x.beginPath();x.arc(ex,-20,11,Math.PI,Math.PI*2);x.stroke()}x.beginPath();x.arc(0,24,25,0,Math.PI);x.stroke();x.fillStyle='#c77868';x.globalAlpha=.5;x.beginPath();x.ellipse(-53,17,17,10,0,0,Math.PI*2);x.ellipse(53,17,17,10,0,0,Math.PI*2);x.fill();x.globalAlpha=1;if(pose%3===1){x.strokeStyle=second?'#dba47e':'#d4a17f';x.lineWidth=25;const side=second?1:-1;x.beginPath();x.moveTo(side*115,170);x.lineTo(side*145,25);x.stroke();x.lineWidth=13;x.beginPath();x.moveTo(side*145,25);x.lineTo(side*130,-20);x.moveTo(side*145,25);x.lineTo(side*163,-15);x.stroke()}x.restore();}
 bind('help-button',help);bind('brand-home',()=>state.screen==='home'?null:exitSession());
 function pauseCamera() {
-  if (state.screen !== 'capture' || (!state.stream && !state.busy)) return;
+  if ((state.screen !== 'studio' || state.studioView !== 'capture') || (!state.stream && !state.busy)) return;
   stopCamera();
   $('#countdown').style.display = 'none';
   if (state.demo) state.ready = true;
@@ -429,6 +556,9 @@ function pauseCamera() {
   }
   updateCameraControls();
 }
+document.addEventListener('click',event=>{
+  if (state.screen==='home' && event.target instanceof Element && event.target.isConnected && !modal.open && !event.target.closest('#start-button,#help-button,#modal')) newSession(false);
+});
 for (const event of ['pointerdown','pointermove','click','keydown','input','scroll','wheel']) {
   document.addEventListener(event,markKioskActivity,{capture:true,passive:true});
 }

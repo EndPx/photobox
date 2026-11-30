@@ -4,17 +4,20 @@ import {randomBytes} from 'node:crypto';
 import {previewDatabase,previewMidtrans} from '../scripts/preview-db.mjs';
 import worker from '../dist/server/index.js';
 
-test('admin sessions, reusable vouchers, settlement, reporting, and photo email', async context=>{
+test('admin sessions, reusable vouchers, settlement, reporting, and photo albums', async context=>{
   const database = previewDatabase();
   const midtrans = previewMidtrans();
   context.mock.method(globalThis,'fetch',midtrans.fetch);
-  let outcome = 'accepted';
-  const deliveries = [];
-  const sendPhoto = async message => {
-    deliveries.push(message);
-    return outcome;
+  const uploads = [];
+  let failUpload = false;
+  const albumAdapter = {
+    async upload(folder,files) {
+      uploads.push({folder,names:Object.keys(files)});
+      if (failUpload) throw Error('Fixture upload failure');
+    },
+    archive(folder,until) { return 'https://api.cloudinary.com/test/archive?album='+folder+'&expiry='+until; }
   };
-  const env = {DB:database,PHOTO_EMAIL:sendPhoto,ADMIN_USERNAME:'operator',ADMIN_PASSWORD:'fixture-password-123',MIDTRANS_SANDBOX_SERVER_KEY:'SB-fixture-server-key'};
+  const env = {DB:database,PHOTO_ALBUMS:albumAdapter,ADMIN_USERNAME:'operator',ADMIN_PASSWORD:'fixture-password-123',MIDTRANS_SANDBOX_SERVER_KEY:'SB-fixture-server-key'};
   const origin = 'https://photobox.test';
   let cashierCookie;
   const call = async (path, body, options={})=>{
@@ -26,7 +29,7 @@ test('admin sessions, reusable vouchers, settlement, reporting, and photo email'
     return {status:response.status,payload:await response.json(),cookie:response.headers.get('Set-Cookie')};
   };
   const newId = ()=>randomBytes(32).toString('hex');
-  assert.deepEqual((await call('shop')).payload,{price:35000,countdown:3,mode:'sandbox',ready:true,photoEmail:true});
+  assert.deepEqual((await call('shop')).payload,{price:35000,countdown:3,mode:'sandbox',ready:true,photoAlbum:true});
   assert.equal((await call('cashier/login',{username:'operator',password:'wrong'})).status,401);
   const login = await call('cashier/login',{username:'operator',password:'fixture-password-123'});
   assert.equal(login.status,200);
@@ -84,44 +87,42 @@ test('admin sessions, reusable vouchers, settlement, reporting, and photo email'
   assert.equal((await call('order/complete',{id})).payload.status,'completed');
   assert.equal((await call('quote',{code:voucher.code})).status,200);
 
-  const photoBytes = Uint8Array.of(255,216,255,224,255,217);
-  const emailPhoto = (session,recipient='photo@example.test',requestOrigin=origin) => worker.fetch(new Request(origin+'/api/photo/email',{
-    method:'POST',headers:{Origin:requestOrigin,'Content-Type':'image/jpeg','X-Photo-Session':session,'X-Photo-Recipient':recipient},body:photoBytes
-  }),env);
-  assert.equal((await emailPhoto(newId())).status,403);
-  assert.equal((await emailPhoto(trialId)).status,403);
-  assert.equal((await emailPhoto(id,'two@example.test,three@example.test')).status,400);
-  assert.equal((await emailPhoto(id,'photo@example.test','https://other.test')).status,403);
-  const parallel = await Promise.all([emailPhoto(id),emailPhoto(id)]);
-  assert(parallel.every(response=>[200,409].includes(response.status)));
-  const sent = parallel.find(response=>response.status===200);
-  assert(sent);
-  assert.deepEqual(await sent.json(),{status:'accepted'});
-  assert.equal((await emailPhoto(id)).status,200);
-  assert.equal((await emailPhoto(id,'different@example.test')).status,409);
-  assert.deepEqual(deliveries,[{recipient:'photo@example.test',jpeg:photoBytes}]);
-  const meta=await database.prepare('SELECT * FROM photo_email_deliveries WHERE order_id=?').bind(id).first();
-  assert.equal(meta.status,'accepted');
-  assert.equal(meta.attempts,1);
-  assert.match(meta.recipient_digest,/^[a-f0-9]{64}$/);
-  assert(!JSON.stringify(meta).includes('photo@example.test'));
-
-  const retryId = newId();
-  const retryTime = Date.now();
-  await database.prepare(`INSERT INTO orders (id,reference,base_amount,discount,total,mode,status,created_at,paid_at)
-    VALUES (?,?,35000,0,35000,'sandbox','paid',?,?)`).bind(retryId,retryId,retryTime,retryTime).run();
-  outcome = 'failed';
-  assert.equal((await emailPhoto(retryId)).status,502);
-  assert.equal((await emailPhoto(retryId)).status,429);
-  await database.prepare('UPDATE photo_email_deliveries SET updated_at=0 WHERE order_id=?').bind(retryId).run();
-  outcome = 'uncertain';
-  assert.equal((await emailPhoto(retryId,'corrected@example.test')).status,502);
-  assert.equal((await emailPhoto(retryId,'corrected@example.test')).status,409);
-  assert.equal(deliveries.length,3);
-  env.PHOTO_EMAIL = null;
-  assert.equal((await emailPhoto(id)).status,503);
-  assert.equal((await call('shop')).payload.photoEmail,false);
-  env.PHOTO_EMAIL = sendPhoto;
+  const album = (session,marker=224,requestOrigin=origin,missing=false) => {
+    const photoBytes = Uint8Array.of(255,216,255,marker,255,217);
+    const form = new FormData();
+    for (const name of ['pose-1','pose-2','pose-3','lembar-cetak'].slice(0,missing?3:4)) {
+      form.set(name,new Blob([photoBytes],{type:'image/jpeg'}),name+'.jpg');
+    }
+    return worker.fetch(new Request(origin+'/api/photo/album',{
+      method:'POST',headers:{Origin:requestOrigin,'X-Photo-Session':session},body:form
+    }),env);
+  };
+  assert.equal((await album(newId())).status,403);
+  assert.equal((await album(trialId)).status,403);
+  assert.equal((await album(id,224,'https://other.test')).status,403);
+  assert.equal((await album(id,224,origin,true)).status,400);
+  const [first,second] = await Promise.all([album(id),album(id)]);
+  const published = [first,second].find(response=>response.status===200);
+  assert(published);
+  const {url,expiresAt}=await published.json();
+  assert.match(url,/^https:\/\/api\.cloudinary\.com/);
+  assert(expiresAt>Date.now());
+  assert(!url.includes(id));
+  assert.equal((await album(id)).status,200);
+  assert.equal(uploads.length,1);
+  assert.deepEqual(uploads[0].names,['pose-1','pose-2','pose-3','lembar-cetak']);
+  failUpload = true;
+  assert.equal((await album(id,225)).status,502);
+  failUpload = false;
+  assert.equal((await album(id,225)).status,200);
+  assert.equal((await album(id,226)).status,200);
+  assert.equal((await album(id,227)).status,409);
+  const saved=await database.prepare("SELECT COUNT(*) AS count FROM photo_albums WHERE order_id=? AND status='ready'").bind(id).first('count');
+  assert.equal(saved,3);
+  env.PHOTO_ALBUMS = null;
+  assert.equal((await album(id)).status,503);
+  assert.equal((await call('shop')).payload.photoAlbum,false);
+  env.PHOTO_ALBUMS = albumAdapter;
 
   const ledger = await call('cashier/dashboard',undefined,{cashier:true});
   assert.equal(ledger.payload.metrics.revenue,0);
@@ -151,6 +152,9 @@ test('admin sessions, reusable vouchers, settlement, reporting, and photo email'
   assert.equal((await call('order/start',{id:canceledId,code:next.code})).payload.status,'pending');
   assert.equal((await call('order/cancel',{id:canceledId})).payload.status,'canceled');
   assert.equal((await call('order/start',{id:newId(),code:next.code})).payload.total,30000);
+  await database.prepare("UPDATE promo_codes SET revoked_at=?, active_slot=NULL WHERE code=?").bind(Date.now(),voucher.code).run();
+  await database.prepare("INSERT INTO promo_codes (code,active_slot,created_at) VALUES ('TEST',1,?)").bind(Date.now()).run();
+  assert.equal((await call('quote',{code:'test'})).payload.total,30000);
   env.PAYMENT_MODE = 'sandbox';
   assert.equal((await call('cashier/config',{mode:'production',countdown:5},{cashier:true})).status,409);
   assert.equal((await call('cashier/config',{countdown:5},{cashier:true})).status,200);
@@ -158,6 +162,7 @@ test('admin sessions, reusable vouchers, settlement, reporting, and photo email'
   env.PAYMENT_MODE = 'production';
   assert.equal((await call('shop')).payload.mode,'production');
   assert.equal((await call('shop')).payload.ready,false);
+  assert.equal((await call('quote',{code:'TEST'})).status,404);
   assert.equal((await call('order/status',{id})).status,410);
   env.ADMIN_PASSWORD = 'rotated-fixture-password-456';
   assert.equal((await call('cashier/dashboard',undefined,{cashier:true})).status,401);

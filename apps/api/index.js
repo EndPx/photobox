@@ -64,7 +64,7 @@ function cashierToken(request) {
 }
 
 function adminConfigured(env) {
-  return Boolean(env.ADMIN_USERNAME && env.ADMIN_PASSWORD?.length >= 16);
+  return Boolean(env.ADMIN_USERNAME && env.ADMIN_PASSWORD?.length >= (env.ALLOW_TEST_ADMIN && env.PAYMENT_MODE === 'sandbox' ? 4 : 16));
 }
 
 function sessionDigest(env, token) {
@@ -106,9 +106,10 @@ async function cashierLogin(env, data) {
   });
 }
 
-async function lookupVoucher(db, input) {
+async function lookupVoucher(db, input, mode) {
   const code = normalCode(input);
-  if (!/^[A-HJ-NP-Z2-9]{8}$/.test(code)) throw new Problem(400,'Masukkan kode yang tertera dari kasir.');
+  if (!/^[A-HJ-NP-Z2-9]{8}$/.test(code) && code !== 'TEST') throw new Problem(400,'Masukkan kode yang tertera dari kasir.');
+  if (code === 'TEST' && mode !== 'sandbox') throw new Problem(404,'Kode tidak ditemukan.');
   const promo = await db.prepare('SELECT code, revoked_at FROM promo_codes WHERE code = ?').bind(code).first();
   if (!promo) throw new Problem(404,'Kode tidak ditemukan. Cek kembali kode dari kasir.');
   if (promo.revoked_at !== null) throw new Problem(409,'Kode voucher sudah dinonaktifkan.');
@@ -150,7 +151,7 @@ async function createOrder(env,data) {
   if (!order) {
     const config = await shop(env);
     if (!paymentKey(env,config.mode)) throw new Problem(503,'QRIS belum diaktifkan oleh kasir.');
-    const voucher = data.code ? await lookupVoucher(db,data.code) : null;
+    const voucher = data.code ? await lookupVoucher(db,data.code,config.mode) : null;
     const discount = voucher?.discount || 0;
     const promoCode = voucher?.code || null;
     const result = await db.prepare(`INSERT INTO orders
@@ -284,17 +285,17 @@ async function handle(request, env) {
     }});
   }
   if (!env.DB) throw new Problem(503,'Database Photobox belum terhubung.');
-  if (route === '/api/photo/email' && request.method === 'POST') return emailPhoto(request,env);
+  if (route === '/api/photo/album' && request.method === 'POST') return photoAlbum(request,env);
   if (route.startsWith('/api/cashier/')) return handleCashier(request,env,route);
   if (route === '/api/shop' && request.method === 'GET') {
     const config = await shop(env);
-    return json({...config,ready:Boolean(paymentKey(env,config.mode)),photoEmail:Boolean(env.PHOTO_EMAIL)});
+    return json({...config,ready:Boolean(paymentKey(env,config.mode)),photoAlbum:Boolean(env.PHOTO_ALBUMS)});
   }
   if (request.method !== 'POST') throw new Problem(405,'Metode tidak didukung.');
   const data = await bodyOf(request);
   if (route === '/api/quote') {
     const config = await shop(env);
-    const voucher = data.code ? await lookupVoucher(env.DB,data.code) : null;
+    const voucher = data.code ? await lookupVoucher(env.DB,data.code,config.mode) : null;
     return json({baseAmount:config.price,discount:voucher?.discount || 0,total:config.price-(voucher?.discount || 0)});
   }
   if (route === '/api/order/start') return createOrder(env,data);

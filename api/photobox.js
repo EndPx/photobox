@@ -1,11 +1,12 @@
 import app from '../dist/server/index.js';
 import {neonDatabase} from '../apps/api/postgres/database.mjs';
-import {gmailPhotoSender} from '../apps/api/gmail.mjs';
+import {cloudinaryPhotoAlbums} from '../apps/api/cloudinary.mjs';
 
 const paymentMode = {production:'production',preview:'sandbox',development:'sandbox'}[process.env.VERCEL_ENV];
 
 const env = {
-  PHOTO_EMAIL: gmailPhotoSender(process.env),
+  PHOTO_ALBUMS: cloudinaryPhotoAlbums(process.env),
+  ALLOW_TEST_ADMIN: process.env.VERCEL_ENV === 'preview',
   PAYMENT_MODE: paymentMode,
   DB: neonDatabase(process.env.DATABASE_URL),
   ADMIN_USERNAME: process.env.ADMIN_USERNAME,

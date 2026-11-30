@@ -3,7 +3,7 @@
 ## Commission the iPad
 
 1. Open the protected Preview in Safari on the booth iPad. Sign in with the operator's Vercel account, then use Add to Home Screen with Open as Web App. Open the PhotoBox icon and check the connection before a shift. [Apple iPad web-app guide](https://support.apple.com/en-ca/guide/ipad/ipad8f1f7a29/ipados)
-2. Hold the iPad in portrait. Complete one guest flow and confirm that the Start, QRIS, camera, editor, and finish controls fit the available screen. Repeat after opening the email keyboard.
+2. Hold the iPad in portrait. Complete one guest flow and confirm that the Start, QRIS, camera, editor, and finish controls fit the available screen. Scan the QR from a separate phone and open the ZIP.
 3. Allow the front camera, take three poses, try a retake, then export both print formats. Confirm that the images and filters persist across editor tabs.
 4. Connect the target iPad and AirPrint printer to the booth network. Print a 100 × 148 mm sheet from the editor and check the paper edges, face crops, orientation, and cut gap. Set the paper size and borderless option on the actual printer when supported. [Apple AirPrint guide](https://support.apple.com/en-gb/109349)
 
@@ -17,22 +17,22 @@
 | Camera pauses when the app goes to the background | Reopen PhotoBox, choose **Aktifkan kamera**, and continue the remaining poses. |
 | QRIS is canceled or expired | Start another QRIS after the kiosk reports the terminal status. The camera stays locked for that order. |
 | Printer is unavailable | Use **Unduh JPG** to save the print-ready sheet, then print it after recovering the printer. |
-| Email sender is available | Use **Kirim ke email**, verify the address, and send one edited JPG. Confirm delivery in the destination inbox during commissioning. |
-| Email delivery is uncertain | Check the inbox and spam folder, or use **Unduh JPG**. The backend blocks another send when the previous result could have been accepted. |
+| Customer wants all files | Use **QR unduhan** after editing. The ZIP contains three poses and the JPG print sheet. Confirm it opens on a separate phone. |
+| Cloudinary is unavailable | Use **Unduh JPG** or **Cetak foto**. The studio can retry a failed album with the same files. |
 
 ## Preview and production
 
-| Environment | Database | Midtrans | Gmail |
+| Environment | Database | Midtrans | Cloudinary |
 | --- | --- | --- | --- |
-| Vercel Preview | Isolated Neon Sandbox branch | `MIDTRANS_SANDBOX_SERVER_KEY` | Optional dedicated test sender |
-| Vercel Production | Separate Neon production database or branch | `MIDTRANS_PRODUCTION_SERVER_KEY` for a merchant with QRIS enabled | Dedicated booth sender |
+| Vercel Preview | Isolated Neon Sandbox branch | `MIDTRANS_SANDBOX_SERVER_KEY` | Authenticated Sandbox album folder |
+| Vercel Production | Separate Neon production database or branch | `MIDTRANS_PRODUCTION_SERVER_KEY` for a merchant with QRIS enabled | Authenticated production album folder |
 
-Apply the migrations listed in the [database design](database.md). Grant the runtime role only the table operations it needs. Supply `DATABASE_URL`, `ADMIN_USERNAME`, and `ADMIN_PASSWORD` in the matching Vercel environment. Supply `GMAIL_SENDER` and `GMAIL_APP_PASSWORD` when mailbox setup is complete. Keep the keys in the backend environment and use an eligible Vercel plan for commercial traffic.
+Apply the migrations listed in the [database design](database.md). Grant the runtime role only the table operations it needs. Supply `DATABASE_URL`, `ADMIN_USERNAME`, and `ADMIN_PASSWORD` in the matching Vercel environment. Supply the Cloudinary connection variables after applying the photo album migration. Keep the keys in the backend environment and use an eligible Vercel plan for commercial traffic.
 
 The Vercel runtime selects the payment mode from its environment. Preview payments are tested only in the Midtrans simulator. A production deployment needs its own QRIS credentials and a physically tested iPad and printer before accepting customers.
 
 ## Acceptance status
 
 - On the protected Vercel Preview, Midtrans Sandbox settled a Rp35,000 order and a Rp30,000 voucher order. Neon recorded both sessions as completed. The hosted backend handled canceled and expired QRIS orders.
-- Browser automation validates the portrait editor, print dimensions, offline recovery, and sending a JPG to an in-process test sender.
-- Physical iPad camera, Safari Home Screen behavior, the booth printer, Gmail inbox delivery, and production QRIS await their corresponding device or account.
+- Browser automation validates the portrait editor, print dimensions, offline recovery, retaking a pose in the same studio, and publishing the four JPGs to a test adapter.
+- Physical iPad camera, Safari Home Screen behavior, the booth printer, a separate phone scanning the kiosk QR, and production QRIS await their corresponding device or account.

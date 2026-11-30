@@ -45,7 +45,16 @@ erDiagram
         integer attempts
         bigint updated_at
     }
-    ORDERS ||--o| PHOTO_EMAIL_DELIVERIES : "email delivery"
+    PHOTO_ALBUMS {
+        text album_key PK
+        text order_id FK
+        integer slot
+        text status
+        integer attempts
+        bigint updated_at
+    }
+    ORDERS ||--o| PHOTO_EMAIL_DELIVERIES : "historical email metadata"
+    ORDERS ||--o{ PHOTO_ALBUMS : "photo archives"
     PROMO_CODES o|--o{ ORDERS : "reusable voucher"
 ```
 
@@ -56,6 +65,7 @@ erDiagram
 | Checkout amounts | Whole rupiah integers. A discount is either zero or Rp5,000 and `total = base_amount - discount`. An order stores the values quoted at creation. |
 | Midtrans identity | The merchant reference is unique. Only a matching Midtrans settlement can move a new order to paid. Historical trial rows retain their original status for reporting. |
 | Admin access | Credentials are backend environment values. PostgreSQL stores session digests, expiry, and the login attempt counter. These records have no user FK because no user credential table exists. |
-| Photo email delivery | One record per paid order uses the order ID as PK and FK. The recipient digest and send state prevent duplicate messages. The app processes the JPG in memory. The database stores neither the image nor the plaintext email address. |
+| Historical email metadata | One record per paid order uses the order ID as PK and FK. The recipient digest and send state prevent duplicate messages. This table is retained for migrations from earlier builds. |
+| Cloudinary photo albums | One order can publish up to three distinct album revisions. Each archive is linked to its paid order. Images are stored as authenticated Cloudinary assets. PostgreSQL only stores the album fingerprint, upload state, and attempt count. |
 
-The [initial migration](../apps/api/postgres/0001_initial.sql), [voucher cleanup migration](../apps/api/postgres/0002_remove_legacy_vouchers.sql), and [email delivery migration](../apps/api/postgres/0003_photo_email_deliveries.sql) build this schema in order. Run all three on a fresh Neon branch. An existing branch needs only its outstanding migrations.
+The [initial migration](../apps/api/postgres/0001_initial.sql), [voucher cleanup migration](../apps/api/postgres/0002_remove_legacy_vouchers.sql), [historical email delivery migration](../apps/api/postgres/0003_photo_email_deliveries.sql), and [Cloudinary album migration](../apps/api/postgres/0004_photo_albums.sql) build this schema in order. Run all migrations on a fresh Neon branch. An existing branch needs only its outstanding migrations.

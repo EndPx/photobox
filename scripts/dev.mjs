@@ -2,12 +2,12 @@ import {createServer} from 'node:http';
 import worker from '../dist/server/index.js';
 import {previewDatabase} from './preview-db.mjs';
 
-import {gmailPhotoSender} from '../apps/api/gmail.mjs';
+import {cloudinaryPhotoAlbums} from '../apps/api/cloudinary.mjs';
 
 const envFile = new URL('../apps/api/.env', import.meta.url);
 try { process.loadEnvFile(envFile); }
 catch (error) { if (error.code !== 'ENOENT') throw error; }
-const env = {DB:previewDatabase(), PHOTO_EMAIL:gmailPhotoSender(process.env), ...Object.fromEntries([
+const env = {DB:previewDatabase(), PHOTO_ALBUMS:cloudinaryPhotoAlbums(process.env), PAYMENT_MODE:'sandbox', ALLOW_TEST_ADMIN:true, ...Object.fromEntries([
   'ADMIN_USERNAME', 'ADMIN_PASSWORD', 'MIDTRANS_SANDBOX_SERVER_KEY', 'MIDTRANS_PRODUCTION_SERVER_KEY'
 ].map(key => [key, process.env[key]]))};
 const arg = process.argv.indexOf('--port');
@@ -17,7 +17,7 @@ createServer(async (req,res)=>{
   let received = 0;
   for await (const chunk of req) {
     received += chunk.length;
-    if (received > 2500000) {
+    if (received > 3900000) {
       res.writeHead(413,{'Content-Type':'application/json','Connection':'close'});
       res.end(JSON.stringify({error:'Permintaan terlalu besar.'}));
       return;
