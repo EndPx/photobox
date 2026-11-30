@@ -40,6 +40,10 @@ export const FRAMES = [
     windows:[[195,261,744,614],[195,647,744,1000],[195,1033,744,1386]]
   }
 ].map(frame=>({...frame,width:941,src:'/art/'+frame.id+'.webp'}));
+FRAMES.push({
+  id:'plain',name:'Tanpa frame',width:941,height:1671,
+  windows:[[32,32,909,549],[32,577,909,1094],[32,1122,909,1639]]
+});
 
 export function placements(frame, copies) {
   const pageMargin = 18;
@@ -71,7 +75,7 @@ function loadArtwork(src) {
 }
 
 export function loadFrame(frame) {
-  return loadArtwork(frame.src);
+  return frame.src ? loadArtwork(frame.src) : Promise.resolve(null);
 }
 
 export function loadPaperTexture() {
@@ -83,7 +87,11 @@ export function composeSheet(frame, artwork, photos, {copies, filter, demo, pape
   art.width = frame.width;
   art.height = frame.height;
   const front = art.getContext('2d');
-  front.drawImage(artwork,0,0);
+  if (artwork) front.drawImage(artwork,0,0);
+  else {
+    front.fillStyle='#ffffff';
+    front.fillRect(0,0,art.width,art.height);
+  }
   frame.windows.forEach(([left,top,right,bottom],i)=>{
     const photo = photos[i];
     if (!photo) return;
@@ -106,9 +114,9 @@ export function composeSheet(frame, artwork, photos, {copies, filter, demo, pape
   sheet.width = PAPER.width;
   sheet.height = PAPER.height;
   const ctx = sheet.getContext('2d');
-  ctx.fillStyle = '#591015';
+  ctx.fillStyle = artwork ? '#591015' : '#ffffff';
   ctx.fillRect(0,0,sheet.width,sheet.height);
-  if (paperTexture) {
+  if (artwork && paperTexture) {
     // The left part of this artwork is torn paper, without the tower illustration.
     const paperWidth = paperTexture.width * .64;
     const crop = cropRect(paperWidth,paperTexture.height,sheet.width,sheet.height);
@@ -119,7 +127,7 @@ export function composeSheet(frame, artwork, photos, {copies, filter, demo, pape
   const plan = placements(frame,copies);
   for (const area of plan) ctx.drawImage(art,area.x,area.y,area.width,area.height);
   if (copies === 2) {
-    ctx.strokeStyle = '#f0d0af';
+    ctx.strokeStyle = artwork ? '#f0d0af' : '#8c8282';
     ctx.setLineDash([7,7]);
     ctx.beginPath();
     ctx.moveTo(sheet.width/2,plan[0].y-12);
