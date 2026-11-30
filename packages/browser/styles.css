@@ -692,3 +692,11 @@ body[data-screen="capture"] .capture-utilities .quiet { color:#702b32; min-heigh
 @media screen and (max-width:400px) {
   .capture-controls { grid-template-columns:1fr; }
 }
+
+@media screen and (orientation:landscape) and (min-width:741px) and (max-height:740px) {
+  body[data-screen="result"] .result-board .sheet-preview { max-height:max(160px,calc(100svh - 295px)); }
+  body[data-screen="result"] .result-controls { padding:12px; }
+  #studio .crop-settings { gap:2px; }
+  #studio .crop-settings label { min-height:38px; }
+  #studio .frame-option img { height:clamp(72px,15svh,104px); }
+}
