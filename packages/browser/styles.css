@@ -286,7 +286,6 @@ body[data-screen="result"] .result-controls .primary:hover:not(:disabled) { back
 .result-controls .frame-option { min-width: 0; padding: 6px; }
 .result-controls .frame-swatch { height: clamp(52px,10svh,104px); }
 .print-formats { margin-top: 10px; }
-.filter-previews { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; }
 .filter-preview { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 4px; min-height: 44px; overflow: hidden; }
 .filter-preview.selected { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .filter-preview img { width: 100%; display: block; height: clamp(25px,6svh,58px); object-fit: cover; border-radius: 4px; }
@@ -730,7 +729,6 @@ body[data-screen="result"] .studio-edit .result-board .sheet-preview {
 .studio-edit .frame-option span { font-size:11px; }
 .studio-edit .print-formats { gap:4px; }
 .studio-edit .print-formats .pill { padding:5px 8px; font-size:12px; }
-.studio-edit .filter-previews { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .studio-edit .filter-preview img { height:clamp(22px,4vh,43px); }
 .studio-edit .crop-settings label { grid-template-columns:1fr; gap:1px; }
 .studio-edit .crop-settings input { height:23px; }
@@ -750,7 +748,6 @@ body[data-screen="result"] .studio-edit .result-board .sheet-preview {
     grid-template-areas:"stage delivery" "tools tools";
   }
   body[data-screen="capture"] .studio-capture .camera-stage { height:clamp(214px,38svh,400px); }
-  .studio-edit .filter-previews { grid-template-columns:repeat(4,minmax(0,1fr)); }
 }
 
 @media screen and (orientation:landscape) and (max-height:740px) {
@@ -766,18 +763,31 @@ body.kiosk:is([data-screen="capture"],[data-screen="result"]) #app {
   padding-top:8px;
   padding-bottom:12px;
 }
-.studio-capture .capture-frame { margin:0; font-weight:600; }
-.studio-capture .capture-frame select { min-height:44px; padding-block:7px; font-weight:400; }
-
 .studio-delivery #cancel-retake { min-height:44px; color:#702b32; padding:5px; }
 
 
-.capture-filter { margin:0; padding:0; border:0; min-width:0; }
-.capture-filter legend { padding:0; margin-bottom:7px; font-size:14px; font-weight:600; }
-.capture-filter .filter-previews { grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; }
-.capture-filter .filter-preview { padding:3px; }
-.capture-filter .filter-preview img { height:clamp(25px,4svh,42px); }
-.capture-filter .filter-preview span { padding:3px 0 0; font-size:11px; line-height:1.15; }
-@media screen and (min-width:1150px) {
-  .capture-filter .filter-previews { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.capture-filter { min-width:0; }
+.thumbnail-picker { min-width:0; }
+.thumbnail-picker-heading { display:flex; align-items:center; justify-content:space-between; gap:4px; min-height:36px; }
+.thumbnail-picker-heading h3 { margin:0; font-size:14px; font-weight:600; }
+.thumbnail-arrows { display:flex; gap:3px; }
+.thumbnail-arrows button {
+  width:36px; min-height:36px; padding:0; border:1px solid var(--line);
+  border-radius:6px; background:var(--paper); color:var(--accent); font-size:22px; line-height:1;
+}
+.thumbnail-arrows button:not(:disabled):hover { background:#f1dac5; }
+.thumbnail-track {
+  position:relative; display:flex; gap:6px; overflow-x:auto; padding:4px 2px;
+  scroll-behavior:smooth; scroll-snap-type:x mandatory; scroll-padding-inline:2px;
+  overscroll-behavior-inline:contain; scrollbar-width:none;
+}
+.thumbnail-track::-webkit-scrollbar { display:none; }
+.thumbnail-track > button { flex:0 0 72px; min-width:0; scroll-snap-align:start; }
+.thumbnail-track > .frame-option { display:grid; justify-items:center; align-content:start; padding:5px; text-align:center; }
+#studio .thumbnail-track > .frame-option img { height:64px; width:auto; }
+.thumbnail-track > .frame-option span,.thumbnail-track > .filter-preview span { font-size:11px; line-height:1.2; }
+.thumbnail-track > .filter-preview img { height:34px; }
+.thumbnail-track > button:focus-visible { outline-offset:-2px; }
+@media (prefers-reduced-motion:reduce) {
+  .thumbnail-track { scroll-behavior:auto; }
 }

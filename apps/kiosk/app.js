@@ -32,14 +32,67 @@ function toast(text,duration=4500){$('#toast').textContent=text;$('#toast').clas
 function bind(id,fn){const el=document.getElementById(id);if(el)el.addEventListener('click',fn)}
 function stopCamera(){run++;clearTimeout(timer);state.busy=false;if(state.stream)state.stream.getTracks().forEach(t=>t.stop());state.stream=null;state.ready=false;}
 function frameOptions() {
-  return `<div class="frame-options">${FRAMES.map(frame=>`
+  return FRAMES.map(frame=>`
     <button class="frame-option ${state.frame===frame.id?'selected':''}" data-frame="${frame.id}" aria-pressed="${state.frame===frame.id}">
       <img src="${frame.src}" alt="" width="${frame.width}" height="${frame.height}">
       <span>${frame.name}</span>
-    </button>`).join('')}
-  </div>`;
+    </button>`).join('');
 }
 function attachFrames(callback){document.querySelectorAll('[data-frame]').forEach(b=>b.addEventListener('click',()=>{state.frame=b.dataset.frame;document.querySelectorAll('[data-frame]').forEach(x=>{x.classList.toggle('selected',x===b);x.setAttribute('aria-pressed',x===b)});callback()}));}
+function thumbnailRail(label,tiles) {
+  return `<section class="thumbnail-picker" aria-label="${label}">
+    <div class="thumbnail-picker-heading">
+      <h3>${label}</h3>
+      <div class="thumbnail-arrows" hidden>
+        <button type="button" data-scroll="-1" aria-label="${label} sebelumnya">‹</button>
+        <button type="button" data-scroll="1" aria-label="${label} berikutnya">›</button>
+      </div>
+    </div>
+    <div class="thumbnail-track">${tiles}</div>
+  </section>`;
+}
+
+let thumbnailObserver;
+
+function connectThumbnailRails() {
+  const updates = new Map();
+  thumbnailObserver = new ResizeObserver(entries=>{
+    for (const {target} of entries) updates.get(target)?.();
+  });
+  for (const picker of document.querySelectorAll('.thumbnail-picker')) {
+    const track = picker.querySelector('.thumbnail-track');
+    const arrows = picker.querySelector('.thumbnail-arrows');
+    const [prev,next] = arrows.querySelectorAll('button');
+    let initialized = false;
+    const update = ()=>{
+      if (!track.clientWidth) return;
+      const max = track.scrollWidth-track.clientWidth;
+      if (!initialized) {
+        initialized=true;
+        const selected = track.querySelector('[aria-pressed="true"]');
+        if (selected) {
+          const right = selected.offsetLeft + selected.offsetWidth;
+          if (right > track.clientWidth) track.scrollTo({left:right-track.clientWidth,behavior:'instant'});
+        }
+      }
+      arrows.hidden=max<=1;
+      prev.disabled=track.scrollLeft<=1;
+      next.disabled=track.scrollLeft>=max-1;
+    };
+    for (const button of [prev,next]) {
+      button.addEventListener('click',()=>{
+        const tile = track.firstElementChild;
+        const step = tile.getBoundingClientRect().width + parseFloat(getComputedStyle(track).columnGap);
+        track.scrollBy({left:Number(button.dataset.scroll)*step});
+      });
+    }
+    track.addEventListener('scroll',update,{passive:true});
+    updates.set(track,update);
+    thumbnailObserver.observe(track);
+    update();
+  }
+}
+
 const KIOSK_IDLE_LIMIT = 600_000;
 const KIOSK_IDLE_WARNING = 15_000;
 let idleDeadline = 0;
@@ -82,6 +135,7 @@ function markKioskActivity() {
 }
 
 function render() {
+  thumbnailObserver?.disconnect();
   document.body.dataset.screen = state.screen==='studio' ? state.studioView : state.screen;
   checkKioskIdle();
   if (state.result) $('#print-image').src = state.result;
@@ -160,6 +214,7 @@ function studioScreen() {
 }
 
 function showStudioView(view) {
+  thumbnailObserver?.disconnect();
   stopCamera();
   state.studioView = view;
   $('#brand-home').disabled=false;
@@ -174,6 +229,7 @@ function showStudioView(view) {
     state.retake=null;
     resultScreen();
   }
+  connectThumbnailRails();
 }
 
 function studioStrip() {
@@ -235,13 +291,8 @@ function captureScreen() {
           <label><input type="radio" name="capture-countdown" value="${seconds}" ${state.countdown===seconds?'checked':''}>
           <span>${seconds} detik</span></label>`).join('')}</div>
       </fieldset>
-      <div class="form-field capture-frame"><label for="capture-frame">Frame</label>
-        <select id="capture-frame">${FRAMES.map(frame=>`<option value="${frame.id}" ${frame.id===state.frame?'selected':''}>${frame.name}</option>`).join('')}</select>
-      </div>
-      <fieldset class="capture-filter">
-        <legend>Filter</legend>
-        <div class="filter-previews">${filterTiles(filterSample)}</div>
-      </fieldset>
+      ${thumbnailRail('Frame',frameOptions())}
+      <div class="capture-filter">${thumbnailRail('Filter',filterTiles(filterSample))}</div>
     </section>
     <aside class="studio-delivery" aria-label="Pratinjau pose">
       <div class="capture-section-heading"><h2 class="studio-panel-title">Pratinjau</h2><span id="pose-progress"></span></div>
@@ -258,10 +309,7 @@ function captureScreen() {
     const seconds = Number(event.target.value);
     if (!state.busy && countdownOptions.includes(seconds)) state.countdown=seconds;
   });
-  $('#capture-frame').addEventListener('change',event=>{
-    state.frame=event.target.value;
-    refreshStudioStrip();
-  });
+  attachFrames(refreshStudioStrip);
   const filters = [...document.querySelectorAll('.capture-filter [data-filter]')];
   filters.forEach(button=>button.addEventListener('click',()=>{
     if (state.busy) return;
@@ -318,7 +366,7 @@ function updateCameraControls() {
   $('#shutter-label').textContent = complete ? 'Semua pose sudah diambil' : state.busy ? 'Sedang mengambil foto…' : 'Mulai Foto';
   const cancelRetake = $('#cancel-retake');
   if (cancelRetake) cancelRetake.disabled=state.busy;
-  $('#capture-frame').disabled=state.busy;
+  document.querySelectorAll('.studio-capture [data-frame]').forEach(button=>button.disabled=state.busy);
   document.querySelectorAll('.capture-filter [data-filter]').forEach(button=>button.disabled=state.busy);
   $('#brand-home').disabled=state.busy;
   document.querySelectorAll('[name="capture-countdown"]').forEach(input=>input.disabled=state.busy);
@@ -417,15 +465,13 @@ function resultScreen() {
           ${[['frame','Frame'],['filter','Filter'],['crop','Crop']].map(([id,label])=>`<button class="pill" data-editor="${id}" aria-pressed="${state.editorTab===id}">${label}</button>`).join('')}
         </nav>
         <section class="control-section" data-editor-panel="frame" ${state.editorTab==='frame'?'':'hidden'}>
-          ${frameOptions()}
+          ${thumbnailRail('Frame',frameOptions())}
           <div class="filter-options print-formats" aria-label="Jumlah salinan per lembar">
             ${[['1','1 frame besar'],['2','2 salinan kecil']].map(([id,name])=>`<button class="pill ${state.copies===Number(id)?'selected':''}" data-copies="${id}" aria-pressed="${state.copies===Number(id)}">${name}</button>`).join('')}
           </div>
         </section>
         <section class="control-section" data-editor-panel="filter" ${state.editorTab==='filter'?'':'hidden'}>
-          <div class="filter-previews">
-            ${filterTiles(photoThumb)}
-          </div>
+          ${thumbnailRail('Filter',filterTiles(photoThumb))}
         </section>
         <section class="control-section crop-settings" data-editor-panel="crop" ${state.editorTab==='crop'?'':'hidden'}>
           <div class="filter-options" aria-label="Pose yang diedit">
