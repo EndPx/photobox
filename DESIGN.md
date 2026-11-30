@@ -42,4 +42,4 @@ Tablet layouts are checked in an emulated browser. Safari camera behavior and th
 
 The studio opens directly below the kiosk header. After the last pose, the same three-zone workbench automatically presents editing tools, the print sheet, and delivery actions. The scrapbook frames the cream workbench, and the camera shutter stays directly beneath the viewfinder.
 
-The camera settings offer a live filter preview. The print and QR actions sit below the pose strip and are available once the sheet has rendered.
+The camera settings show selectable thumbnails with a shared camera still for comparison. The selected effect applies immediately to the live viewfinder. The print and QR actions sit below the pose strip and are available once the sheet has rendered.

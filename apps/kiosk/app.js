@@ -196,6 +196,16 @@ function deliveryActions(showJpg=false) {
   </div>`;
 }
 
+const filterSample = '/art/sample-pose-1.jpg';
+
+function filterTiles(source) {
+  return Object.entries(FILTERS).map(([id,{label,css}])=>`
+    <button class="filter-preview ${state.filter===id?'selected':''}" type="button"
+      data-filter="${id}" aria-pressed="${state.filter===id}">
+      <img src="${source}" style="filter:${css}" alt=""><span>${label}</span>
+    </button>`).join('');
+}
+
 function captureScreen() {
   const count = poseCount(state.layout);
   $('#studio').innerHTML = `
@@ -228,9 +238,10 @@ function captureScreen() {
       <div class="form-field capture-frame"><label for="capture-frame">Frame</label>
         <select id="capture-frame">${FRAMES.map(frame=>`<option value="${frame.id}" ${frame.id===state.frame?'selected':''}>${frame.name}</option>`).join('')}</select>
       </div>
-      <div class="form-field capture-filter"><label for="capture-filter">Filter</label>
-        <select id="capture-filter">${Object.entries(FILTERS).map(([id,filter])=>`<option value="${id}" ${id===state.filter?'selected':''}>${filter.label}</option>`).join('')}</select>
-      </div>
+      <fieldset class="capture-filter">
+        <legend>Filter</legend>
+        <div class="filter-previews">${filterTiles(filterSample)}</div>
+      </fieldset>
     </section>
     <aside class="studio-delivery" aria-label="Pratinjau pose">
       <div class="capture-section-heading"><h2 class="studio-panel-title">Pratinjau</h2><span id="pose-progress"></span></div>
@@ -251,11 +262,17 @@ function captureScreen() {
     state.frame=event.target.value;
     refreshStudioStrip();
   });
-  $('#capture-filter').addEventListener('change',event=>{
-    state.filter=event.target.value;
+  const filters = [...document.querySelectorAll('.capture-filter [data-filter]')];
+  filters.forEach(button=>button.addEventListener('click',()=>{
+    if (state.busy) return;
+    state.filter=button.dataset.filter;
+    filters.forEach(tile=>{
+      tile.classList.toggle('selected',tile===button);
+      tile.setAttribute('aria-pressed',tile===button);
+    });
     applyCaptureFilter();
     updateThumbs();
-  });
+  }));
   applyCaptureFilter();
   updateThumbs();
   updateCameraControls();
@@ -266,7 +283,32 @@ function applyCaptureFilter() {
   viewfinder.style.filter=FILTERS[state.filter].css;
 }
 
-async function enableCamera(facing='user'){if(state.busy)return;const btn=$('#enable-camera');if(btn){btn.disabled=true;btn.textContent='Membuka kamera…'}const token=++run;if(state.stream)state.stream.getTracks().forEach(t=>t.stop());state.stream=null;state.ready=false;updateCameraControls();try{if(!navigator.mediaDevices?.getUserMedia)throw new Error('unsupported');const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1920},height:{ideal:1440}}});if(token!==run||(state.screen!=='studio'||state.studioView!=='capture')){stream.getTracks().forEach(t=>t.stop());return;}state.stream=stream;facing=stream.getVideoTracks()[0]?.getSettings().facingMode||facing;state.facing=facing;const video=$('#camera-video');video.srcObject=stream;await video.play();if(token!==run)return;state.ready=true;video.classList.toggle('mirror',settings.mirror&&facing==='user');$('#camera-idle').hidden=true;$('.camera-caption').hidden=false;$('.camera-caption').textContent=(facing==='user'?'Kamera depan':'Kamera belakang')+' · '+poseCount(state.layout)+' pose';updateCameraControls();}catch(error){if(token!==run)return;state.ready=false;if(state.stream)state.stream.getTracks().forEach(t=>t.stop());state.stream=null;$('#camera-idle').hidden=false;$('.camera-caption').hidden=true;$('#camera-message').textContent=error.name==='NotAllowedError'?'Akses kamera belum diizinkan. Buka pengaturan situs di Safari, izinkan kamera, lalu coba lagi.':error.name==='NotFoundError'?'Kamera tidak ditemukan. Sambungkan kamera lalu coba lagi.':'Kamera belum bisa dibuka. Coba Safari lewat HTTPS dan tutup aplikasi lain yang memakai kamera.';if(btn){btn.disabled=false;btn.textContent='Coba kamera lagi'}updateCameraControls();}}
+function setFilterThumbnail(source) {
+  document.querySelectorAll('.capture-filter img').forEach(image=>image.src=source);
+}
+
+function previewFilterOnCamera(video, token) {
+  const snapshot = ()=>{
+    if(token!==run || !video.isConnected || video.readyState<2 || !video.videoWidth) return;
+    const canvas=document.createElement('canvas');
+    canvas.width=144;
+    canvas.height=96;
+    const scale=Math.max(canvas.width/video.videoWidth,canvas.height/video.videoHeight);
+    const width=video.videoWidth*scale, height=video.videoHeight*scale;
+    const context=canvas.getContext('2d');
+    if (!context) return;
+    if (video.classList.contains('mirror')) {
+      context.translate(canvas.width,0);
+      context.scale(-1,1);
+    }
+    context.drawImage(video,(canvas.width-width)/2,(canvas.height-height)/2,width,height);
+    setFilterThumbnail(canvas.toDataURL('image/jpeg',.8));
+  };
+  if(video.readyState>=2) snapshot();
+  else video.addEventListener('loadeddata',snapshot,{once:true});
+}
+
+async function enableCamera(facing='user'){if(state.busy)return;const btn=$('#enable-camera');if(btn){btn.disabled=true;btn.textContent='Membuka kamera…'}const token=++run;if(state.stream)state.stream.getTracks().forEach(t=>t.stop());state.stream=null;state.ready=false;updateCameraControls();try{if(!navigator.mediaDevices?.getUserMedia)throw new Error('unsupported');const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1920},height:{ideal:1440}}});if(token!==run||(state.screen!=='studio'||state.studioView!=='capture')){stream.getTracks().forEach(t=>t.stop());return;}state.stream=stream;facing=stream.getVideoTracks()[0]?.getSettings().facingMode||facing;state.facing=facing;const video=$('#camera-video');video.srcObject=stream;await video.play();if(token!==run)return;state.ready=true;video.classList.toggle('mirror',settings.mirror&&facing==='user');previewFilterOnCamera(video,token);$('#camera-idle').hidden=true;$('.camera-caption').hidden=false;$('.camera-caption').textContent=(facing==='user'?'Kamera depan':'Kamera belakang')+' · '+poseCount(state.layout)+' pose';updateCameraControls();}catch(error){if(token!==run)return;state.ready=false;if(state.stream)state.stream.getTracks().forEach(t=>t.stop());state.stream=null;$('#camera-idle').hidden=false;$('.camera-caption').hidden=true;$('#camera-message').textContent=error.name==='NotAllowedError'?'Akses kamera belum diizinkan. Buka pengaturan situs di Safari, izinkan kamera, lalu coba lagi.':error.name==='NotFoundError'?'Kamera tidak ditemukan. Sambungkan kamera lalu coba lagi.':'Kamera belum bisa dibuka. Coba Safari lewat HTTPS dan tutup aplikasi lain yang memakai kamera.';if(btn){btn.disabled=false;btn.textContent='Coba kamera lagi'}updateCameraControls();}}
 function updateCameraControls() {
   const take = $('#take-photos');
   if (!take) return;
@@ -277,7 +319,7 @@ function updateCameraControls() {
   const cancelRetake = $('#cancel-retake');
   if (cancelRetake) cancelRetake.disabled=state.busy;
   $('#capture-frame').disabled=state.busy;
-  $('#capture-filter').disabled=state.busy;
+  document.querySelectorAll('.capture-filter [data-filter]').forEach(button=>button.disabled=state.busy);
   $('#brand-home').disabled=state.busy;
   document.querySelectorAll('[name="capture-countdown"]').forEach(input=>input.disabled=state.busy);
   if (!state.busy) $('#camera-status').textContent=state.retake ? 'Foto ulang '+state.retake.map(index=>'pose '+(index+1)).join(', ') : '';
@@ -382,7 +424,7 @@ function resultScreen() {
         </section>
         <section class="control-section" data-editor-panel="filter" ${state.editorTab==='filter'?'':'hidden'}>
           <div class="filter-previews">
-            ${Object.entries(FILTERS).map(([id,{label,css}])=>`<button class="filter-preview ${state.filter===id?'selected':''}" data-filter="${id}" aria-pressed="${state.filter===id}"><img src="${photoThumb}" style="filter:${css}" alt=""><span>${label}</span></button>`).join('')}
+            ${filterTiles(photoThumb)}
           </div>
         </section>
         <section class="control-section crop-settings" data-editor-panel="crop" ${state.editorTab==='crop'?'':'hidden'}>
@@ -656,6 +698,7 @@ bind('help-button',help);bind('brand-home',()=>state.screen==='home'?null:exitSe
 function pauseCamera() {
   if ((state.screen !== 'studio' || state.studioView !== 'capture') || (!state.stream && !state.busy)) return;
   stopCamera();
+  setFilterThumbnail(filterSample);
   $('#countdown').style.display = 'none';
   if (state.demo) state.ready = true;
   else {

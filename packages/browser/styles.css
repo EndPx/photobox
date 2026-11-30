@@ -766,7 +766,18 @@ body.kiosk:is([data-screen="capture"],[data-screen="result"]) #app {
   padding-top:8px;
   padding-bottom:12px;
 }
-.studio-capture :is(.capture-frame,.capture-filter) { margin:0; font-weight:600; }
-.studio-capture :is(.capture-frame,.capture-filter) select { min-height:44px; padding-block:7px; font-weight:400; }
+.studio-capture .capture-frame { margin:0; font-weight:600; }
+.studio-capture .capture-frame select { min-height:44px; padding-block:7px; font-weight:400; }
 
 .studio-delivery #cancel-retake { min-height:44px; color:#702b32; padding:5px; }
+
+
+.capture-filter { margin:0; padding:0; border:0; min-width:0; }
+.capture-filter legend { padding:0; margin-bottom:7px; font-size:14px; font-weight:600; }
+.capture-filter .filter-previews { grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; }
+.capture-filter .filter-preview { padding:3px; }
+.capture-filter .filter-preview img { height:clamp(25px,4svh,42px); }
+.capture-filter .filter-preview span { padding:3px 0 0; font-size:11px; line-height:1.15; }
+@media screen and (min-width:1150px) {
+  .capture-filter .filter-previews { grid-template-columns:repeat(4,minmax(0,1fr)); }
+}
