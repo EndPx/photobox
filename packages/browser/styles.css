@@ -46,15 +46,42 @@
   --white: #fff8ef;
 }
 
-body[data-screen="home"],
-body[data-screen="payment"] {
-  background-color: #360b0e;
+@media screen {
+  html:has(body.kiosk) { background:#360b0e; }
+  body.kiosk {
+    --session-cream:#fff0de;
+    --session-muted:#f4dac5;
+    --session-button:#f3d4b3;
+    --session-button-text:#54151c;
+    isolation:isolate;
+    min-height:100svh;
+    color:var(--session-cream);
+    background:#360b0e;
+  }
+  body.kiosk::before {
+    content:"";
+    position:fixed;
+    inset:0;
+    z-index:-1;
+    pointer-events:none;
+    background:linear-gradient(180deg,#26070d9e,transparent 24%,transparent 55%,#26070dc9),
+      url('/art/home.webp') center / cover no-repeat;
+  }
 }
-body[data-screen="home"] .header,
-body[data-screen="payment"] .header {
-  color: #fff0de;
-  border-color: #eed5ba35;
+body.kiosk .header {
+  border:0;
+  text-shadow:0 2px 8px #200408;
 }
+body.kiosk .header-help {
+  min-height:44px;
+  border:0;
+  color:inherit;
+}
+body.kiosk .checkout-panel,
+body.kiosk .finish .secondary { color:var(--ink); }
+body.kiosk .finish :is(p,.eyebrow) { color:var(--session-muted); }
+body.kiosk .finish .finish-icon { color:var(--session-button); }
+
 .header {
   height: 86px;
 }
@@ -98,21 +125,9 @@ body[data-screen="payment"] .header {
 body[data-screen="home"] {
   display: flex;
   flex-direction: column;
-  min-height: 100svh;
-  background: linear-gradient(180deg,#26070d9e,transparent 24%,transparent 55%,#26070dc9),
-    url('/art/home.webp') center / cover no-repeat #360b0e;
 }
-body[data-screen="home"] .header {
-  flex: none;
-  border: 0;
-  text-shadow: 0 2px 8px #200408;
-}
+body[data-screen="home"] .header { flex: none; }
 body[data-screen="home"] .obor-logo { width: 22px; }
-body[data-screen="home"] .header-help {
-  min-height: 44px;
-  border: 0;
-  color: inherit;
-}
 body[data-screen="home"] #app {
   flex: 1;
   display: grid;
@@ -156,11 +171,6 @@ body[data-screen="home"] #app {
 .home-copy .hero-start:hover { background: #fff0da; }
 .home-price { margin: 20px 0 2px; color: #eed5c0; }
 
-body[data-screen="payment"] {
-  background-image: linear-gradient(90deg,#2a050b80,#2a050b28),url('/art/payment.webp');
-  background-size: cover;
-  background-position: center 63%;
-}
 body[data-screen="payment"] .checkout-panel {
   border: 1px solid #c98e72;
   background-color: #fff5e8;
@@ -211,15 +221,6 @@ body[data-screen="payment"] .demo-badge { margin: 0; }
 .qr-panel { gap: 8px; padding: 12px; }
 .qr-panel img { width: min(50vw, 190px); }
 
-body:is([data-screen="capture"],[data-screen="result"]) {
-  --session-cream: #fff0de;
-  --session-muted: #f4dac5;
-  --session-button: #f3d4b3;
-  --session-button-text: #54151c;
-  color: var(--session-cream);
-  background: linear-gradient(#2b070c8c,#2b070c94),url('/art/home.webp') center / cover no-repeat #360b0e;
-}
-body:is([data-screen="capture"],[data-screen="result"]) .header { border-color: #eed5ba55; }
 body:is([data-screen="capture"],[data-screen="result"]) :is(.eyebrow,.page-top p,.stepper,.camera-status,.photo-note,.quiet) {
   color: var(--session-muted);
 }
@@ -430,9 +431,6 @@ body[data-screen="result"] .result-controls .primary:hover:not(:disabled) { back
 }
 
 @media screen {
-  body:is([data-screen="home"],[data-screen="payment"],[data-screen="capture"],[data-screen="result"]) {
-    min-height: 100svh;
-  }
   body[data-screen="result"] .result-board {
     display: grid;
     justify-items: center;

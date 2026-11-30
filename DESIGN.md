@@ -2,7 +2,7 @@
 
 ## Atmosphere
 
-A compact print studio with dark oxblood upholstery and warm paper surfaces. The actual scrapbook frame is the focal point. The portrait hero uses the existing shop artwork edge to edge behind two overlapping frame designs. The editor has a dark print preview beside paper-colored controls.
+A compact print studio with dark oxblood upholstery and warm paper surfaces. The actual scrapbook frame is the focal point. The portrait hero uses the existing shop artwork edge to edge behind two overlapping frame designs. The same edge-to-edge artwork stays fixed behind the welcome, payment, studio, and finish screens. The editor has a dark print preview beside paper-colored controls.
 
 ## Color
 
