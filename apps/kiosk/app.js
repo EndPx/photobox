@@ -237,9 +237,11 @@ function studioStrip() {
   const frame=FRAMES.find(item=>item.id===state.frame) || FRAMES[0];
   const editable=state.studioView==='result';
   const copies=editable ? 1 : state.copies;
-  return `<div id="camera-thumbs" class="studio-strip" data-frame-name="${frame.id}" data-preview-copies="${copies}"
-    style="--strip-ratio:${frame.width}/${frame.height};--preview-copies:${copies}">
-    ${Array.from({length:copies},(_,copy)=>`<div class="studio-strip-copy" ${copy?'aria-hidden="true"':''}>
+  const positions=placements(frame,copies);
+  return `<div id="camera-thumbs" class="studio-strip ${editable?'':'studio-paper-preview'}" data-frame-name="${frame.id}"
+    data-preview-copies="${copies}" style="--strip-ratio:${frame.width}/${frame.height}">
+    ${positions.map((area,copy)=>`<div class="studio-strip-copy" ${copy?'aria-hidden="true"':''}
+      ${editable?'':`style="left:${area.x/PAPER.width*100}%;top:${area.y/PAPER.height*100}%;width:${area.width/PAPER.width*100}%;height:${area.height/PAPER.height*100}%"`}>
       ${frame.src?`<img class="studio-strip-art" src="${frame.src}" alt="${frame.name}">`:'<span class="studio-strip-art plain-strip" aria-hidden="true"></span>'}
       ${frame.windows.map(([x,y,right,bottom],i)=>{
         const width=right-x, height=bottom-y;

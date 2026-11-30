@@ -815,8 +815,15 @@ body.kiosk:is([data-screen="capture"],[data-screen="result"]) #app {
 }
 
 
-.studio-strip { display:grid; grid-template-columns:repeat(var(--preview-copies),minmax(0,1fr)); gap:6px; }
 .studio-strip-copy { position:relative; aspect-ratio:var(--strip-ratio); }
+.studio-paper-preview {
+  aspect-ratio:1181 / 1748;
+  border-radius:4px;
+  background:#591015;
+  overflow:hidden;
+}
+.studio-paper-preview[data-frame-name="plain"] { background:#fff; box-shadow:0 0 0 1px var(--line); }
+.studio-paper-preview .studio-strip-copy { position:absolute; }
 .studio-capture .print-formats { gap:5px; }
 .studio-capture .print-formats .pill { min-height:44px; padding:5px 8px; font-size:12px; }
 .studio-capture .print-formats .selected { background:#f1dac5; border-color:#a96c70; color:#67242c; }

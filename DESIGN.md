@@ -44,4 +44,4 @@ The studio opens directly below the kiosk header. After the last pose, the same 
 
 The camera settings show selectable thumbnails with a shared camera still for comparison. The selected effect applies immediately to the live viewfinder. Frame and filter choices use single horizontal thumbnail rows, with arrow controls when the row overflows and smooth scrolling unless reduced motion is enabled. The print and QR actions sit below the pose strip and are available once the sheet has rendered.
 
-The print editor supports frameless sheets, swapping poses by drag or two taps, and replacing a missing pose without leaving the paid session.
+The camera uses a fixed 100 × 148 mm paper preview for both print formats and positions the strips with the print renderer’s layout. The print editor supports frameless sheets, swapping poses by drag or two taps, and replacing a missing pose without leaving the paid session.
