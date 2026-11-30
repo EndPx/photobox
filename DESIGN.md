@@ -41,3 +41,5 @@ Use labeled controls, live status updates, and touch targets of at least 44 pixe
 Tablet layouts are checked in an emulated browser. Safari camera behavior and the physical print path require an iPad and printer.
 
 The studio opens directly below the kiosk header. After the last pose, the same three-zone workbench automatically presents editing tools, the print sheet, and delivery actions. The scrapbook frames the cream workbench, and the camera shutter stays directly beneath the viewfinder.
+
+The camera settings offer a live filter preview. The print and QR actions sit below the pose strip and are available once the sheet has rendered.
