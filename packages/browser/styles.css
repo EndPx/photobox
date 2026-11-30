@@ -444,9 +444,6 @@ body[data-screen="result"] .result-controls .primary:hover:not(:disabled) { back
 
 
 .obor-home { cursor: pointer; }
-.studio-tabs { display:flex; gap:8px; margin:0 0 12px; }
-.studio-tabs .pill { min-height:44px; color:var(--session-button-text); background:var(--paper); }
-.studio-tabs .pill[aria-pressed="true"] { background:var(--session-button); font-weight:700; }
 .retake-options { display:flex; gap:8px; flex-wrap:wrap; }
 .album-output { display:grid; justify-items:center; gap:8px; margin-top:12px; }
 .album-output img { width:min(78vw,320px); height:auto; image-rendering:pixelated; }
@@ -770,3 +767,12 @@ body[data-screen="result"] .studio-edit .result-board .sheet-preview {
   .studio-edit .studio-strip { width:min(100%,9svh); }
   .studio-edit .studio-delivery .result-actions button { padding:6px; }
 }
+
+
+body.kiosk:is([data-screen="capture"],[data-screen="result"]) #app {
+  min-height:0;
+  padding-top:8px;
+  padding-bottom:12px;
+}
+.studio-capture .capture-frame { margin:0; font-weight:600; }
+.studio-capture .capture-frame select { min-height:44px; padding-block:7px; font-weight:400; }

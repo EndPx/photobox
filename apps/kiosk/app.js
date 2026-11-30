@@ -155,19 +155,7 @@ function startCapture() {
 }
 
 function studioScreen() {
-  app.innerHTML = `<section id="studio" aria-label="Studio foto PhotoBox">
-    <div class="page-top"><div><h1>Studio foto</h1></div></div>
-    <nav class="studio-tabs" aria-label="Tampilan studio">
-      <button class="pill" id="studio-camera">Foto</button>
-      <button class="pill" id="review-button">Edit &amp; cetak</button>
-    </nav>
-    <div id="studio-pane"></div>
-  </section>`;
-  bind('studio-camera',()=>{if(state.studioView==='result') openRetakeDialog();});
-  bind('review-button',()=>{
-    if (state.busy || state.photos.length!==poseCount(state.layout) || state.studioView==='result') return;
-    showStudioView('result');
-  });
+  app.innerHTML = '<section id="studio" class="studio-workbench" aria-label="Studio foto PhotoBox"></section>';
   showStudioView(state.studioView);
 }
 
@@ -176,17 +164,18 @@ function showStudioView(view) {
   state.studioView = view;
   $('#brand-home').disabled=false;
   document.body.dataset.screen = view;
-  $('#studio-camera').setAttribute('aria-pressed',view==='capture');
-  $('#review-button').setAttribute('aria-pressed',view==='result');
+  const studio = $('#studio');
+  studio.classList.toggle('studio-capture',view==='capture');
+  studio.classList.toggle('studio-edit',view==='result');
   if (view==='capture') {
     captureScreen();
     if (state.demo) {state.ready=true;drawDemoLive();updateCameraControls();}
   } else {
     state.retake=null;
-    $('#review-button').disabled=false;
     resultScreen();
   }
 }
+
 function studioStrip() {
   const frame=FRAMES.find(item=>item.id===state.frame) || FRAMES[0];
   return `<div id="camera-thumbs" class="studio-strip" data-frame-name="${frame.id}" style="aspect-ratio:${frame.width}/${frame.height}">
@@ -201,7 +190,7 @@ function studioStrip() {
 
 function captureScreen() {
   const count = poseCount(state.layout);
-  $('#studio-pane').innerHTML = `<div class="studio-workbench studio-capture">
+  $('#studio').innerHTML = `
     <div class="studio-stage">
     <div class="camera-stage" id="camera-stage">
       ${state.demo ? '<canvas id="demo-live" width="1000" height="750"></canvas>' : `
@@ -228,6 +217,9 @@ function captureScreen() {
           <label><input type="radio" name="capture-countdown" value="${seconds}" ${state.countdown===seconds?'checked':''}>
           <span>${seconds} detik</span></label>`).join('')}</div>
       </fieldset>
+      <div class="form-field capture-frame"><label for="capture-frame">Frame</label>
+        <select id="capture-frame">${FRAMES.map(frame=>`<option value="${frame.id}" ${frame.id===state.frame?'selected':''}>${frame.name}</option>`).join('')}</select>
+      </div>
       <div class="capture-utilities">
           ${state.demo ? '' : `<button class="quiet" id="switch-camera" type="button" disabled>Balik kamera</button>
             <label class="quiet upload-label" ${state.retake?'hidden':''}>Unggah foto<input id="upload-photos" type="file" accept="image/*" multiple></label>`}
@@ -238,7 +230,7 @@ function captureScreen() {
       <div class="capture-section-heading"><h2 class="studio-panel-title">Pratinjau</h2><span id="pose-progress"></span></div>
       ${studioStrip()}
     </aside>
-  </div>`;
+  `;
 
   bind('enable-camera',()=>enableCamera());
   bind('switch-camera',()=>enableCamera(state.facing==='environment'?'user':'environment'));
@@ -249,6 +241,10 @@ function captureScreen() {
   $('.countdown-options').addEventListener('change',event=>{
     const seconds = Number(event.target.value);
     if (!state.busy && countdownOptions.includes(seconds)) state.countdown=seconds;
+  });
+  $('#capture-frame').addEventListener('change',event=>{
+    state.frame=event.target.value;
+    refreshStudioStrip();
   });
   updateThumbs();
   updateCameraControls();
@@ -263,8 +259,8 @@ function updateCameraControls() {
   $('#shutter-label').textContent = complete ? 'Semua pose sudah diambil' : state.busy ? 'Sedang mengambil foto…' : 'Mulai Foto';
   const swap = $('#switch-camera');
   if (swap) swap.disabled=!state.ready || state.busy;
-  $('#review-button').disabled=state.photos.length!==count || state.busy;
   $('#cancel-session').disabled=state.busy;
+  $('#capture-frame').disabled=state.busy;
   $('#brand-home').disabled=state.busy;
   document.querySelectorAll('[name="capture-countdown"]').forEach(input=>input.disabled=state.busy);
   if (!state.busy) $('#camera-status').textContent=state.retake ? 'Foto ulang '+state.retake.map(index=>'pose '+(index+1)).join(', ') : '';
@@ -342,8 +338,7 @@ const defaultEdit = {zoom:1,x:0,y:0};
 function resultScreen() {
   const photoThumb = state.photos[0].toDataURL('image/jpeg',.55);
   const edit = state.edits[state.editPose] || defaultEdit;
-  $('#studio-pane').innerHTML = `
-    <div class="studio-workbench studio-edit">
+  $('#studio').innerHTML = `
       <div class="preview-board result-board studio-stage">
         <img class="sheet-preview" id="result-preview" alt="Pratinjau lembar cetak" hidden>
         <p class="board-caption" id="result-status" role="status"></p>
@@ -386,8 +381,7 @@ function resultScreen() {
           <button class="retake" id="retake-button">Foto ulang</button>
           <button class="quiet" id="finish-button">Selesaikan sesi</button>
         </div>
-      </aside>
-    </div>`;
+      </aside>`;
 
   updateThumbs();
   updateResult();
@@ -430,22 +424,37 @@ function resultScreen() {
     }));
   }
 
-  bind('print-button',()=>{if(state.result)window.print()});
+  bind('print-button',event=>{
+    if (!state.result) return;
+    const printButton = event.currentTarget;
+    const afterPrint = ()=>{
+      if (printButton.isConnected && !modal.open) finishConfirm(true);
+    };
+    window.addEventListener('afterprint',afterPrint,{once:true});
+    try { window.print(); }
+    catch {
+      window.removeEventListener('afterprint',afterPrint);
+      toast('Dialog cetak tidak bisa dibuka.');
+    }
+  });
   bind('download-button',downloadResult);
   bind('share-button',openAlbumDialog);
   bind('retake-button',openRetakeDialog);
-  bind('finish-button',finishConfirm);
+  bind('finish-button',()=>finishConfirm());
+}
+
+function refreshStudioStrip() {
+  const strip=$('#camera-thumbs');
+  if (strip.dataset.frameName===state.frame) return;
+  strip.outerHTML=studioStrip();
+  updateThumbs();
 }
 
 let renderToken = 0;
 async function updateResult() {
   const token = ++renderToken;
   const frame = FRAMES.find(item=>item.id===state.frame) || FRAMES[0];
-  const strip = $('.studio-edit .studio-strip');
-  if (strip.dataset.frameName !== frame.id) {
-    strip.outerHTML=studioStrip();
-    updateThumbs();
-  }
+  refreshStudioStrip();
   const options = {copies:state.copies,filter:state.filter,demo:state.demo,edits:[...state.edits]};
   const preview = $('#result-preview');
   const status = $('#result-status');
@@ -575,8 +584,12 @@ function openAlbumDialog() {
   });
 }
 
-function finishConfirm() {
-  openModal(`<div class="modal-head"><h2>Sudah simpan fotonya?</h2>${closeButton()}</div><p>Unduh atau cetak dulu sebelum kembali ke layar awal.</p><div class="modal-actions"><button class="secondary" id="stay-result">Kembali ke hasil</button><button class="primary" id="confirm-finish">Ya, selesai</button></div>`);
+function finishConfirm(fromPrint=false) {
+  const title = fromPrint ? 'Selesaikan sesi foto?' : 'Sudah simpan fotonya?';
+  const message = fromPrint
+    ? 'Kalau hasil sudah dicetak, pilih Ya, selesai. Kalau cetak dibatalkan, kembali ke hasil untuk mencoba lagi.'
+    : 'Unduh atau cetak dulu sebelum kembali ke layar awal.';
+  openModal(`<div class="modal-head"><h2>${title}</h2>${closeButton()}</div><p>${message}</p><div class="modal-actions"><button class="secondary" id="stay-result">Kembali ke hasil</button><button class="primary" id="confirm-finish">Ya, selesai</button></div>`);
   bind('stay-result',()=>modal.close());
   bind('confirm-finish',async event=>{
     const button = event.currentTarget;
