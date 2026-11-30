@@ -36,15 +36,19 @@ test('admin sessions, reusable vouchers, settlement, reporting, and photo albums
   assert.match(login.cookie,/HttpOnly; SameSite=Strict; Secure/);
   cashierCookie = login.cookie.split(';')[0];
   assert.equal((await call('cashier/voucher',{})).status,401);
-  const {payload:voucher} = await call('cashier/voucher',{},{cashier:true});
-  assert.equal(voucher.code.length,8);
+  assert.equal((await call('cashier/voucher',{code:'! invalid'},{cashier:true})).status,400);
+  const {payload:voucher} = await call('cashier/voucher',{code:'obor2026'},{cashier:true});
+  assert.equal(voucher.code,'OBOR2026');
+  assert.equal((await call('cashier/voucher',{code:'OBOR2026'},{cashier:true})).status,409);
   const createdPromos = await Promise.all(Array.from({length:5},()=>call('cashier/voucher',{},{cashier:true})));
   assert.equal(createdPromos.filter(item=>item.status===201).length,4);
   assert.equal(createdPromos.filter(item=>item.status===409).length,1);
   const toReplace = createdPromos.find(item=>item.status===201).payload.code;
   assert.equal((await call('cashier/voucher/revoke',{code:toReplace},{cashier:true})).status,200);
   assert.equal((await call('quote',{code:toReplace})).status,409);
-  assert.equal((await call('cashier/voucher',{},{cashier:true})).status,201);
+  const custom = await call('cashier/voucher',{code:'poseindah123'},{cashier:true});
+  assert.equal(custom.status,201);
+  assert.equal((await call('quote',{code:'poseindah123'})).payload.total,30000);
   const quote = await call('quote',{code:voucher.code.slice(0,4)+'-'+voucher.code.slice(4)});
   assert.deepEqual(quote.payload,{baseAmount:35000,discount:5000,total:30000});
   const trialId = newId();
@@ -125,10 +129,12 @@ test('admin sessions, reusable vouchers, settlement, reporting, and photo albums
   env.PHOTO_ALBUMS = albumAdapter;
 
   const ledger = await call('cashier/dashboard',undefined,{cashier:true});
-  assert.equal(ledger.payload.metrics.revenue,0);
+  assert.equal(ledger.payload.metrics.revenue,30000);
+  assert.equal(ledger.payload.metrics.total,1);
+  assert.equal(ledger.payload.pending,1);
   assert(ledger.payload.latest.some(order=>order.mode==='sandbox' && order.status==='completed'));
   assert.equal(ledger.payload.promos.length,5);
-  assert(ledger.payload.latest.some(order => order.mode==='trial' && order.status==='pending'));
+  assert(ledger.payload.latest.every(order=>order.mode==='sandbox'));
   const time = Date.now();
   const day = 86400000;
   const offset = 8 * 3600000;
@@ -142,11 +148,17 @@ test('admin sessions, reusable vouchers, settlement, reporting, and photo albums
     await database.prepare(`INSERT INTO orders (id,reference,base_amount,discount,total,mode,status,created_at,paid_at)
       VALUES (?,?,35000,0,35000,'production','paid',?,?)`).bind(orderId,orderId,at,at).run();
   }
-  assert.deepEqual((await call('cashier/dashboard',undefined,{cashier:true})).payload.metrics,{
+  assert.equal((await call('cashier/dashboard',undefined,{cashier:true})).payload.metrics.revenue,30000);
+  env.PAYMENT_MODE = 'production';
+  const productionLedger = (await call('cashier/dashboard',undefined,{cashier:true})).payload;
+  assert(productionLedger.latest.every(order=>order.mode==='production'));
+  assert.equal(productionLedger.pending,0);
+  assert.deepEqual(productionLedger.metrics,{
     total:4,revenue:140000,today:1,week:businessPayments.filter(at=>at>=week).length,
     month:businessPayments.filter(at=>at>=month).length
   });
 
+  env.PAYMENT_MODE = 'sandbox';
   const next = sandboxVoucher;
   const canceledId = newId();
   assert.equal((await call('order/start',{id:canceledId,code:next.code})).payload.status,'pending');

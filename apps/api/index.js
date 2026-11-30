@@ -108,7 +108,7 @@ async function cashierLogin(env, data) {
 
 async function lookupVoucher(db, input, mode) {
   const code = normalCode(input);
-  if (!/^[A-HJ-NP-Z2-9]{8}$/.test(code) && code !== 'TEST') throw new Problem(400,'Masukkan kode yang tertera dari kasir.');
+  if (!/^[A-Z0-9]{3,12}$/.test(code)) throw new Problem(400,'Masukkan kode yang tertera dari kasir.');
   if (code === 'TEST' && mode !== 'sandbox') throw new Problem(404,'Kode tidak ditemukan.');
   const promo = await db.prepare('SELECT code, revoked_at FROM promo_codes WHERE code = ?').bind(code).first();
   if (!promo) throw new Problem(404,'Kode tidak ditemukan. Cek kembali kode dari kasir.');
@@ -116,9 +116,18 @@ async function lookupVoucher(db, input, mode) {
   return {code, discount:PROMO_DISCOUNT};
 }
 
-async function voucherIssue(db) {
+async function voucherIssue(env,data) {
+  const db = env.DB;
+  const hasCustomCode = data.code !== undefined;
+  const requested = typeof data.code === 'string' ? data.code.trim().toUpperCase() : null;
+  if (hasCustomCode && (!requested || !/^[A-Z0-9]{3,12}$/.test(requested))) {
+    throw new Problem(400,'Gunakan 3–12 huruf atau angka tanpa spasi.');
+  }
+  if (requested === 'TEST' && (await shop(env)).mode !== 'sandbox') {
+    throw new Problem(400,'Kode TEST hanya tersedia di Sandbox.');
+  }
   for (let attempt = 0; attempt < PROMO_LIMIT; attempt++) {
-    const code = randomCode();
+    const code = requested ?? randomCode();
     const result = await db.prepare(`WITH slots(slot) AS (VALUES (1),(2),(3),(4),(5))
       INSERT INTO promo_codes (code,created_at,active_slot)
       SELECT ?,?,slot FROM slots
@@ -126,6 +135,9 @@ async function voucherIssue(db) {
       ORDER BY slot LIMIT 1
       ON CONFLICT DO NOTHING`).bind(code,Date.now()).run();
     if (result.meta.changes) return json({code,discount:PROMO_DISCOUNT},201);
+    if (requested && await db.prepare('SELECT 1 FROM promo_codes WHERE code=?').bind(code).first()) {
+      throw new Problem(409,'Kode voucher sudah pernah digunakan. Pilih kode lain.');
+    }
     const active = await db.prepare('SELECT COUNT(*) AS count FROM promo_codes WHERE active_slot IS NOT NULL').first('count');
     if (active >= PROMO_LIMIT) throw new Problem(409,'Maksimal 5 kode voucher aktif.');
   }
@@ -231,7 +243,7 @@ async function handleCashier(request, env, route) {
     return json({configured:adminConfigured(env),authorized:await cashierAuthorized(env,request)});
   }
   if (route === '/api/cashier/login' && request.method === 'POST') return cashierLogin(env,await bodyOf(request));
-  if (!await cashierAuthorized(env,request)) throw new Problem(401,'Masukkan PIN kasir.');
+  if (!await cashierAuthorized(env,request)) throw new Problem(401,'Masuk ke panel kasir untuk melanjutkan.');
   if (route === '/api/cashier/dashboard' && request.method === 'GET') {
     const config = await shop(env);
     const offset = 8 * 60 * 60 * 1000;
@@ -240,21 +252,26 @@ async function handleCashier(request, env, route) {
     const today = Date.UTC(local.getUTCFullYear(),local.getUTCMonth(),local.getUTCDate()) - offset;
     const week = today - (local.getUTCDay() + 6) % 7 * day;
     const month = Date.UTC(local.getUTCFullYear(),local.getUTCMonth(),1) - offset;
-    const [metrics,pending,latest,promos] = await Promise.all([
-      db.prepare(`SELECT COUNT(*) AS total, COALESCE(SUM(total),0) AS revenue,
-        COUNT(CASE WHEN paid_at >= ? THEN 1 END) AS today,
-        COUNT(CASE WHEN paid_at >= ? THEN 1 END) AS week,
-        COUNT(CASE WHEN paid_at >= ? THEN 1 END) AS month
-        FROM orders WHERE mode='production' AND is_trial=0 AND status IN ('paid','completed')`).bind(today,week,month).first(),
-      db.prepare("SELECT COUNT(*) AS count FROM orders WHERE status = 'pending' AND mode = 'production'").first(),
-      db.prepare("SELECT reference,total,discount,status,CASE WHEN is_trial=1 THEN 'trial' ELSE mode END AS mode,created_at FROM orders ORDER BY created_at DESC LIMIT 35").all(),
+    const [summary,latest,promos] = await Promise.all([
+      db.prepare(`SELECT
+        COUNT(CASE WHEN status IN ('paid','completed') THEN 1 END) AS total,
+        COALESCE(SUM(CASE WHEN status IN ('paid','completed') THEN total END),0) AS revenue,
+        COUNT(CASE WHEN status IN ('paid','completed') AND paid_at >= ? THEN 1 END) AS today,
+        COUNT(CASE WHEN status IN ('paid','completed') AND paid_at >= ? THEN 1 END) AS week,
+        COUNT(CASE WHEN status IN ('paid','completed') AND paid_at >= ? THEN 1 END) AS month,
+        COUNT(CASE WHEN status='pending' THEN 1 END) AS pending
+        FROM orders WHERE mode=? AND is_trial=0 AND status IN ('pending','paid','completed')`)
+        .bind(today,week,month,config.mode).first(),
+      db.prepare('SELECT reference,total,discount,status,mode,created_at FROM orders WHERE mode=? AND is_trial=0 ORDER BY created_at DESC LIMIT 35')
+        .bind(config.mode).all(),
       db.prepare('SELECT code,created_at FROM promo_codes WHERE revoked_at IS NULL ORDER BY created_at DESC, code ASC').all()
     ]);
-    return json({config,modeLocked:Boolean(env.PAYMENT_MODE),ready:Boolean(paymentKey(env,config.mode)),metrics,pending:pending.count,latest:latest.results,promos:promos.results,promoLimit:PROMO_LIMIT});
+    const {pending,...metrics} = summary;
+    return json({config,modeLocked:Boolean(env.PAYMENT_MODE),ready:Boolean(paymentKey(env,config.mode)),metrics,pending,latest:latest.results,promos:promos.results,promoLimit:PROMO_LIMIT});
   }
   if (request.method !== 'POST') throw new Problem(405,'Metode tidak didukung.');
   const data = await bodyOf(request);
-  if (route === '/api/cashier/voucher') return voucherIssue(db);
+  if (route === '/api/cashier/voucher') return voucherIssue(env,data);
   if (route === '/api/cashier/voucher/revoke') return voucherRevoke(db,data);
   if (route === '/api/cashier/config') return configure(env,data);
   if (route === '/api/cashier/refresh') {

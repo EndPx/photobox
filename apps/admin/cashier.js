@@ -49,22 +49,40 @@ function submit(selector, handler, statusSelector) {
 
 let view = 'transactions';
 
-async function dashboard(message='', snapshot) {
-  const data = snapshot ?? await api('cashier/dashboard');
+async function dashboard(message='') {
+  const voucherDraft = root.querySelector('#voucher-input')?.value ?? '';
+  const data = await api('cashier/dashboard');
   const {config} = data;
-  root.innerHTML = `<div class="page-top"><div><div class="eyebrow">SIMPANG SAMPING OBOR</div><h1>Panel kasir</h1><p>Kelola pembayaran, voucher, dan pengaturan kiosk.</p></div><a class="secondary brand-link" href="/">Buka layar Photobox</a></div>
-  <nav class="admin-nav" aria-label="Menu admin">${[['transactions','Transaksi'],['vouchers','Voucher'],['settings','Pengaturan']].map(([id,label])=>`<button type="button" class="pill ${view===id?'selected':''}" data-admin-view="${id}" aria-pressed="${view===id}">${label}</button>`).join('')}</nav>
-  <div class="cashier-grid" ${view==='transactions'?'hidden':''}>
-    <section class="cashier-card" ${view==='vouchers'?'':'hidden'}>
+  const sandbox = config.mode === 'sandbox';
+  const menu = [
+    ['transactions','Transaksi','M4 5h16M4 12h16M4 19h16M8 5v0M8 12v0M8 19v0'],
+    ['vouchers','Voucher','M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4V7Zm12 1v2m0 4v2'],
+    ['settings','Pengaturan','M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-5 2v4']
+  ];
+  root.innerHTML = `<div class="admin-shell">
+    <button class="secondary admin-menu-toggle" id="admin-menu-toggle" type="button" aria-expanded="false" aria-controls="admin-sidebar">Menu kasir</button>
+    <aside class="admin-sidebar" id="admin-sidebar">
+      <div class="admin-sidebar-heading"><strong>Panel kasir</strong><span>${modes[config.mode]}</span></div>
+      <nav aria-label="Menu kasir">${menu.map(([id,label,path])=>`<button type="button" data-admin-view="${id}" ${view===id?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>${label}</button>`).join('')}</nav>
+      <a class="admin-kiosk-link" href="/">Buka layar PhotoBox</a>
+    </aside>
+    <div class="admin-content">
+    <section class="cashier-card" data-admin-panel="vouchers" ${view==='vouchers'?'':'hidden'}>
       <h2>Voucher Rp5.000</h2>
       <p>${data.promos.length} dari ${data.promoLimit} kode aktif. Setiap kode bisa dipakai ulang selama aktif.</p>
       <div class="promo-list" id="promo-list"></div>
-      <form id="issue-form">
+      <form id="issue-form" class="issue-form">
+        <label class="form-field" for="voucher-input">Kode voucher
+          <input id="voucher-input" name="code" required minlength="3" maxlength="12" pattern="[A-Za-z0-9]{3,12}"
+            placeholder="Contoh: OBOR2026" autocomplete="off" autocapitalize="characters" spellcheck="false"
+            aria-describedby="voucher-format issue-status" ${data.promos.length>=data.promoLimit?'disabled':''}>
+        </label>
         <button class="primary" ${data.promos.length>=data.promoLimit?'disabled':''}>Buat kode baru</button>
       </form>
+      <p id="voucher-format" class="input-hint">${data.promos.length>=data.promoLimit?'Nonaktifkan salah satu kode untuk membuat yang baru.':'3–12 huruf atau angka, tanpa spasi.'}</p>
       <p id="issue-status" role="status" class="input-hint"></p>
     </section>
-    <section class="cashier-card" ${view==='settings'?'':'hidden'}>
+    <section class="cashier-card" data-admin-panel="settings" ${view==='settings'?'':'hidden'}>
       <h2>Pengaturan sesi dan QRIS</h2>
       <p><strong>${modes[config.mode]}</strong> · ${data.ready?'Server Key tersedia di backend':'QRIS belum terhubung'}</p>
       <form id="config-form">
@@ -76,26 +94,46 @@ async function dashboard(message='', snapshot) {
       </form>
       <p id="config-status" role="status" class="input-hint"></p>
     </section>
-  </div>
-  <section class="cashier-card cashier-ledger" ${view==='transactions'?'':'hidden'}>
-    <div class="page-top"><div><h2>Pembayaran Photobox</h2><p>Pembayaran produksi terverifikasi · waktu Tabalong (WITA).</p></div><button class="secondary" id="refresh-ledger">Segarkan</button></div>
+  <section class="cashier-card cashier-ledger" data-admin-panel="transactions" ${view==='transactions'?'':'hidden'}>
+    <div class="page-top"><div><h2>Pembayaran Photobox</h2><p>${sandbox?'Pembayaran uji Midtrans Sandbox · waktu Tabalong (WITA).':'Pembayaran produksi terverifikasi · waktu Tabalong (WITA).'}</p></div><button class="secondary" id="refresh-ledger">Segarkan</button></div>
     <div class="metrics admin-metrics">${[['Total transaksi',data.metrics.total],['Hari ini',data.metrics.today],['Minggu ini',data.metrics.week],['Bulan ini',data.metrics.month]].map(([label,value])=>`<div class="metric"><span>${label}</span><strong>${value}</strong></div>`).join('')}</div>
-    <p>Total diterima <strong>${money(data.metrics.revenue)}</strong> · ${data.pending} menunggu QRIS</p>
+    <p>${sandbox?'Total nilai uji':'Total diterima'} <strong>${money(data.metrics.revenue)}</strong> · ${data.pending} menunggu QRIS</p>
     <div class="ledger-scroll"><table class="history"><thead><tr><th>Sesi</th><th>Waktu</th><th>Total</th><th>Potongan</th><th>Status</th><th></th></tr></thead><tbody id="payments-list"></tbody></table></div>
     <p id="ledger-status" class="input-hint" role="status"></p>
-  </section>`;
+  </section>
+    </div>
+  </div>`;
+  root.querySelector('#voucher-input').value = voucherDraft;
   root.querySelector(view==='vouchers'?'#issue-status':'#config-status').textContent = message;
-  root.querySelectorAll('[data-admin-view]').forEach(button=>button.addEventListener('click',()=>{
+  const menuToggle = root.querySelector('#admin-menu-toggle');
+  const sidebar = root.querySelector('#admin-sidebar');
+  menuToggle.addEventListener('click',()=>{
+    const expanded = menuToggle.getAttribute('aria-expanded') !== 'true';
+    menuToggle.setAttribute('aria-expanded',expanded);
+    sidebar.classList.toggle('open',expanded);
+  });
+  const views = root.querySelectorAll('[data-admin-view]');
+  const panels = root.querySelectorAll('[data-admin-panel]');
+  views.forEach(button=>button.addEventListener('click',()=>{
     view = button.dataset.adminView;
-    dashboard('',data).catch(error=>root.textContent=error.message);
+    views.forEach(item=>{
+      if (item===button) item.setAttribute('aria-current','page');
+      else item.removeAttribute('aria-current');
+    });
+    panels.forEach(panel=>panel.hidden=panel.dataset.adminPanel!==view);
+    if (menuToggle.getAttribute('aria-expanded') === 'true') {
+      menuToggle.setAttribute('aria-expanded','false');
+      sidebar.classList.remove('open');
+      menuToggle.focus();
+    }
   }));
   const list = root.querySelector('#payments-list');
   for (const payment of data.latest) {
     const row = list.insertRow();
     for (const value of [payment.reference,wita.format(payment.created_at),money(payment.total),money(payment.discount),
-      (payment.mode==='trial'?'Trial · ':payment.mode==='sandbox'?'Uji · ':'')+(statuses[payment.status]||payment.status)]) row.insertCell().textContent=value;
+      statuses[payment.status]||payment.status]) row.insertCell().textContent=value;
     const buttonCell = row.insertCell();
-    if (payment.status === 'pending' && payment.mode !== 'trial') {
+    if (payment.status === 'pending') {
       const button = document.createElement('button');
       button.className = 'quiet';
       button.textContent = 'Cek QRIS';
@@ -116,10 +154,11 @@ async function dashboard(message='', snapshot) {
   root.querySelector('#refresh-ledger').addEventListener('click',()=>dashboard().catch(error=>root.querySelector('#ledger-status').textContent=error.message));
   const promoList = root.querySelector('#promo-list');
   const promoStatus = root.querySelector('#issue-status');
+  if (!data.promos.length) promoList.textContent = 'Belum ada kode voucher aktif.';
   for (const promo of data.promos) {
     const row = document.createElement('div');
     row.className = 'promo-row';
-    const code = promo.code.length===8 ? promo.code.slice(0,4)+'-'+promo.code.slice(4) : promo.code;
+    const code = promo.code;
     const label = document.createElement('strong');
     label.textContent = code;
     const copy = document.createElement('button');
@@ -146,9 +185,10 @@ async function dashboard(message='', snapshot) {
     row.append(label,copy,disable);
     promoList.append(row);
   }
-  submit('#issue-form',async()=>{
-    await api('cashier/voucher',{});
-    await dashboard('Kode voucher baru siap digunakan.');
+  submit('#issue-form',async values=>{
+    const {code} = await api('cashier/voucher',values);
+    root.querySelector('#voucher-input').value = '';
+    await dashboard('Kode '+code+' siap digunakan.');
   },'#issue-status');
   submit('#config-form',async values=>{
     await api('cashier/config',values);
