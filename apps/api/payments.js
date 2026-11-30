@@ -46,6 +46,13 @@ function matchesPayment(transaction, order) {
     transaction.currency === 'IDR';
 }
 
+function midtransTime(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:?\d{2})?$/.test(value)) return null;
+  const local = value.replace(' ','T');
+  const time = Date.parse(/[+-]\d{2}:?\d{2}$|Z$/.test(local) ? local : local + '+07:00');
+  return Number.isFinite(time) ? time : null;
+}
+
 async function recordProviderStatus(db, order, transaction) {
   if (!matchesPayment(transaction, order)) {
     throw new Problem(502, 'Rincian pembayaran dari Midtrans tidak cocok. Hubungi kasir.');
@@ -60,9 +67,15 @@ async function recordProviderStatus(db, order, transaction) {
     await db.prepare("UPDATE orders SET status = ? WHERE id = ? AND status = 'pending'")
       .bind(status, order.id).run();
   }
-  if (transaction.transaction_status === 'pending' && !order.qr_url) {
-    const qr = qrImage(transaction, order.mode);
-    if (qr) await db.prepare('UPDATE orders SET qr_url = ? WHERE id = ? AND qr_url IS NULL').bind(qr, order.id).run();
+  if (transaction.transaction_status === 'pending') {
+    const qr = order.qr_url ? null : qrImage(transaction,order.mode);
+    const startedAt = midtransTime(transaction.transaction_time);
+    const expiresAt = midtransTime(transaction.expiry_time) ?? order.qr_expires_at ??
+      (startedAt === null ? null : startedAt + 15 * 60000);
+    if (qr || expiresAt !== (order.qr_expires_at ?? null)) {
+      await db.prepare(`UPDATE orders SET qr_url=COALESCE(qr_url,?), qr_expires_at=COALESCE(?,qr_expires_at)
+        WHERE id=? AND status='pending'`).bind(qr,expiresAt,order.id).run();
+    }
   }
 }
 

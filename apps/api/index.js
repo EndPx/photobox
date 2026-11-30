@@ -9,7 +9,9 @@ const normalCode = value => String(value ?? '').toUpperCase().replace(/[ -]/g, '
 const json = (data, status=200, headers={}) => Response.json(data,{status,headers:{'Cache-Control':'no-store',...headers}});
 const publicOrder = row => ({
   reference:row.reference, baseAmount:row.base_amount, discount:row.discount, total:row.total,
-  status:row.status, qr:row.status === 'pending' ? row.qr_url : null, mode:row.is_trial ? 'trial' : row.mode
+  status:row.status, qr:row.status === 'pending' ? row.qr_url : null,
+  expiresAt:row.status === 'pending' ? row.qr_expires_at : null, serverNow:Date.now(),
+  mode:row.is_trial ? 'trial' : row.mode
 });
 
 class Problem extends Error {

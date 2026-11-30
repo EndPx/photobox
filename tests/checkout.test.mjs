@@ -76,6 +76,11 @@ test('admin sessions, reusable vouchers, settlement, reporting, and photo albums
   assert.equal(created.payload.total,30000);
   assert.equal(await database.prepare('SELECT promo_code FROM orders WHERE id=?').bind(id).first('promo_code'),voucher.code);
   assert.match(created.payload.qr,/api\.sandbox\.midtrans\.com/);
+  const midtransExpiry = midtrans.transactions.get(created.payload.reference).expiry_time;
+  assert.equal(created.payload.expiresAt,Date.parse(midtransExpiry.replace(' ','T')+'+07:00'));
+  assert(created.payload.expiresAt-created.payload.serverNow>14*60000);
+  await database.prepare('UPDATE orders SET qr_expires_at=NULL, provider_checked_at=0 WHERE id=?').bind(id).run();
+  assert.equal((await call('order/status',{id})).payload.expiresAt,created.payload.expiresAt);
   assert.equal((await call('order/start',{id:newId(),code:sandboxVoucher.code})).status,200);
   assert.equal((await call('order/complete',{id})).status,409);
   const transaction = midtrans.transactions.get(created.payload.reference);

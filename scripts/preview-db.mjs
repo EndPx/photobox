@@ -47,7 +47,10 @@ export function previewMidtrans() {
       if (url.pathname === '/v2/charge') {
         const {transaction_details:details} = JSON.parse(init.body);
         if (transactions.has(details.order_id)) return Response.json({status_code:'406'});
+        const wib = time=>new Date(time + 7*3600000).toISOString().slice(0,19).replace('T',' ');
+        const now = Date.now();
         const transaction = {
+          transaction_time:wib(now),expiry_time:wib(now+15*60000),
           status_code:'201',order_id:details.order_id,
           transaction_id:'11111111-1111-1111-1111-111111111111',
           transaction_status:'pending',payment_type:'qris',fraud_status:'accept',

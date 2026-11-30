@@ -1,7 +1,7 @@
 import {readFile} from 'node:fs/promises';
 import {neon} from '@neondatabase/serverless';
 
-const migrations = ['0001_initial.sql','0002_remove_legacy_vouchers.sql','0003_photo_email_deliveries.sql','0004_photo_albums.sql'];
+const migrations = ['0001_initial.sql','0002_remove_legacy_vouchers.sql','0003_photo_email_deliveries.sql','0004_photo_albums.sql','0005_qris_expiry.sql'];
 const requested = process.argv[2];
 if (requested && !migrations.includes(requested)) throw new Error('Unknown PhotoBox migration.');
 

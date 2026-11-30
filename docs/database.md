@@ -37,6 +37,7 @@ erDiagram
         bigint completed_at
         bigint provider_checked_at
         text qr_url
+        bigint qr_expires_at
     }
     PHOTO_EMAIL_DELIVERIES {
         text order_id PK, FK
@@ -63,9 +64,10 @@ erDiagram
 | Order to reusable promo | `orders.promo_code` references `promo_codes.code`. An order can reference one discount code. Deactivation retains the promo row and all order history. |
 | Five active promos | An active promo occupies one unique slot numbered 1 through 5. A revoked promo frees its slot and retains its own code as its permanent PK. |
 | Checkout amounts | Whole rupiah integers. A discount is either zero or Rp5,000 and `total = base_amount - discount`. An order stores the values quoted at creation. |
+| QRIS expiry | The order stores the provider expiry as a Unix epoch in milliseconds. Only a provider status update makes a payment terminal. |
 | Midtrans identity | The merchant reference is unique. Only a matching Midtrans settlement can move a new order to paid. Historical trial rows retain their original status for reporting. |
 | Admin access | Credentials are backend environment values. PostgreSQL stores session digests, expiry, and the login attempt counter. These records have no user FK because no user credential table exists. |
 | Historical email metadata | One record per paid order uses the order ID as PK and FK. The recipient digest and send state prevent duplicate messages. This table is retained for migrations from earlier builds. |
 | Cloudinary photo albums | One order can publish up to three distinct album revisions. Each archive is linked to its paid order. Images are stored as authenticated Cloudinary assets. PostgreSQL only stores the album fingerprint, upload state, and attempt count. |
 
-The [initial migration](../apps/api/postgres/0001_initial.sql), [voucher cleanup migration](../apps/api/postgres/0002_remove_legacy_vouchers.sql), [historical email delivery migration](../apps/api/postgres/0003_photo_email_deliveries.sql), and [Cloudinary album migration](../apps/api/postgres/0004_photo_albums.sql) build this schema in order. Run all migrations on a fresh Neon branch. An existing branch needs only its outstanding migrations.
+The [initial migration](../apps/api/postgres/0001_initial.sql), [voucher cleanup migration](../apps/api/postgres/0002_remove_legacy_vouchers.sql), [historical email delivery migration](../apps/api/postgres/0003_photo_email_deliveries.sql), [Cloudinary album migration](../apps/api/postgres/0004_photo_albums.sql), and [QRIS expiry migration](../apps/api/postgres/0005_qris_expiry.sql) build this schema in order. Run all migrations on a fresh Neon branch. An existing branch needs only its outstanding migrations.

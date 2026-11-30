@@ -27,7 +27,7 @@ function loadCheckout() {
   return null;
 }
 
-export function createCheckout({root, onPaid, onHome}) {
+export function createCheckout({root,dialog,onPaid,onHome}) {
   let active = loadCheckout();
   let order = null;
   let config = null;
@@ -37,6 +37,10 @@ export function createCheckout({root, onPaid, onHome}) {
   let visible = false;
   let generation = 0;
   let pollTimer;
+  let countdownTimer;
+  let wantsQR = false;
+  let qrDeadline = null;
+  let checkedExpiry = false;
 
   function remember(value) {
     active = value;
@@ -47,15 +51,95 @@ export function createCheckout({root, onPaid, onHome}) {
   }
 
   function alert(text) {
+    const message = text || '';
     const element = root.querySelector('#payment-message');
-    if (element) element.textContent = text || '';
+    if (element) element.textContent = message;
+    const modalMessage = dialog.querySelector('#qris-message');
+    if (dialog.open && modalMessage) modalMessage.textContent=message;
+  }
+
+  function closeQR(restoreFocus=false) {
+    wantsQR=false;
+    clearTimeout(countdownTimer);
+    if (dialog.open) dialog.close();
+    if (restoreFocus) root.querySelector('#open-qris')?.focus({preventScroll:true});
   }
 
   function hide() {
     visible = false;
     generation++;
     clearTimeout(pollTimer);
+    closeQR();
   }
+
+  function tickQR() {
+    clearTimeout(countdownTimer);
+    if (!dialog.open || !order?.qr) return;
+    const timer = dialog.querySelector('#qris-countdown');
+    if (qrDeadline === null) {
+      timer.textContent='Mengecek masa berlaku';
+      return;
+    }
+    const remaining = Math.max(0,Math.ceil((qrDeadline-performance.now())/1000));
+    if (remaining === 0) {
+      dialog.querySelector('#payment-qr').hidden=true;
+      timer.textContent='Waktu habis. Mengecek status Midtrans…';
+      if (!checkedExpiry) {
+        checkedExpiry=true;
+        check(false);
+      }
+      return;
+    }
+    const minutes=String(Math.floor(remaining/60)).padStart(2,'0');
+    const seconds=String(remaining%60).padStart(2,'0');
+    timer.textContent=minutes+':'+seconds;
+    countdownTimer=setTimeout(tickQR,Math.min(1000,Math.max(0,qrDeadline-performance.now())));
+  }
+
+  function renderQR() {
+    if (!wantsQR || !active || (order && order.status!=='pending')) return;
+    const focus = dialog.contains(document.activeElement) ? document.activeElement.id : '';
+    const hasQR = Boolean(order?.qr);
+    dialog.innerHTML = `
+      <div class="modal-head"><h2 id="qris-heading">Bayar dengan QRIS</h2>
+        <button class="icon-button" id="close-qris" aria-label="Tutup QRIS" type="button">×</button>
+      </div>
+      <div class="qr-panel">
+        <strong class="qris-amount">${amount(order?.total ?? quote?.total ?? config?.price ?? 35000)}</strong>
+        <p id="qris-reference"></p>
+        ${hasQR ? `<div class="qris-validity"><span>Masa berlaku</span><strong id="qris-countdown" role="timer"></strong></div>
+          <img id="payment-qr" alt="Kode QRIS untuk sesi ini">
+          <p>${order.mode==='sandbox'?'Gunakan simulator resmi Midtrans Sandbox.':'Pindai QR dengan aplikasi pembayaran di HP.'}</p>`
+          : '<p>QR sedang disiapkan. Jika koneksi terputus, coba lagi dari sesi ini.</p>'}
+        <div class="qris-buttons">
+          <button class="secondary" id="check-payment" ${pending?'disabled':''}>${hasQR?'Cek status pembayaran':'Coba tampilkan QRIS'}</button>
+          ${hasQR?'<button class="quiet" id="cancel-payment">Batalkan QRIS</button>':''}
+        </div>
+        <p id="qris-message" class="input-hint" role="status"></p>
+      </div>`;
+    dialog.querySelector('#qris-reference').textContent=order?.reference ?? 'Menyiapkan QRIS…';
+    if (hasQR) dialog.querySelector('#payment-qr').src=order.qr;
+    dialog.querySelector('#close-qris').addEventListener('click',()=>closeQR(true));
+    dialog.querySelector('#check-payment').addEventListener('click',()=>hasQR ? check(true) : start());
+    dialog.querySelector('#cancel-payment')?.addEventListener('click',async event=>{
+      if (pending) return;
+      if (event.currentTarget.dataset.confirm !== 'yes') {
+        event.currentTarget.dataset.confirm='yes';
+        event.currentTarget.textContent='Ya, batalkan QRIS ini';
+        alert('Kalau sudah membayar, pilih Cek status pembayaran.');
+        return;
+      }
+      await check(true,'cancel');
+    });
+    if (!dialog.open) dialog.showModal();
+    else if (focus) document.getElementById(focus)?.focus({preventScroll:true});
+    tickQR();
+  }
+
+  dialog.addEventListener('cancel',event=>{
+    event.preventDefault();
+    closeQR(true);
+  });
 
   function leave() {
     hide();
@@ -70,7 +154,7 @@ export function createCheckout({root, onPaid, onHome}) {
     const sandbox = mode === 'sandbox';
     const waiting = active && (!order || order.status === 'pending');
     root.innerHTML = `
-      <section class="checkout-panel ${waiting?'is-waiting':''}">
+      <section class="checkout-panel">
         <div class="eyebrow">PEMBAYARAN QRIS</div>
         <h1>Bayar di sini, kakak!</h1>
         ${sandbox ? '<p class="demo-badge">MODE UJI MIDTRANS · tanpa pembayaran asli</p>' : ''}
@@ -79,14 +163,9 @@ export function createCheckout({root, onPaid, onHome}) {
           <div><span>Potongan promo</span><strong>${discount ? '−' + amount(discount) : '—'}</strong></div>
           <div class="checkout-total"><span>Total</span><strong>${amount(total)}</strong></div>
         </div>
-        ${waiting ? `<div class="qr-panel">
-          <strong>${order?.reference || 'Menyiapkan QRIS…'}</strong>
-          <img id="payment-qr" alt="Kode QRIS untuk sesi ini" ${order?.qr ? '' : 'hidden'}>
-          <p>${order?.qr
-            ? (sandbox ? 'Gunakan simulator QRIS Midtrans Sandbox untuk transaksi uji.' : 'Pindai QR dengan aplikasi bank atau dompet digital di HP.')
-            : 'QR sedang disiapkan. Lanjutkan dari sesi ini jika koneksi terputus.'}</p>
-          <button class="secondary" id="check-payment" ${pending ? 'disabled' : ''}>${order?.qr ? 'Cek status pembayaran' : 'Coba tampilkan QRIS'}</button>
-          ${order?.qr ? '<button class="quiet" id="cancel-payment">Batalkan QRIS</button>' : ''}
+        ${waiting ? `<div class="button-row">
+          <button class="primary" id="open-qris">Tampilkan QRIS</button>
+          <button class="quiet" id="payment-home">Kembali</button>
         </div>` : `<form id="redeem-form">
           <label class="form-field">Punya kode voucher?
             <span class="input-hint">Masukkan kode dari kasir untuk potongan Rp5.000.</span>
@@ -96,25 +175,18 @@ export function createCheckout({root, onPaid, onHome}) {
         <div class="button-row"><button class="primary" id="pay-qris" ${config?.ready ? '' : 'disabled'}>Tampilkan QRIS</button><button class="quiet" id="payment-home">Kembali</button></div>`}
         <p id="payment-message" class="input-hint payment-message" role="status"></p>
       </section>`;
-    const qr = root.querySelector('#payment-qr');
-    if (qr && order?.qr) qr.src = order.qr;
     const input = root.querySelector('#redeem-code');
     if (input) input.value = appliedCode;
     root.querySelector('#redeem-form')?.addEventListener('submit',applyCode);
     input?.addEventListener('input',()=>{ if (input.value !== appliedCode && appliedCode) alert('Tekan Pakai kode untuk memperbarui potongan.'); });
     root.querySelector('#pay-qris')?.addEventListener('click',begin);
     root.querySelector('#payment-home')?.addEventListener('click',leave);
-    root.querySelector('#check-payment')?.addEventListener('click',()=>order?.qr ? check(true) : start());
-    root.querySelector('#cancel-payment')?.addEventListener('click',async event=>{
-      if (pending) return;
-      if (event.currentTarget.dataset.confirm !== 'yes') {
-        event.currentTarget.dataset.confirm = 'yes';
-        event.currentTarget.textContent = 'Ya, batalkan QRIS ini';
-        alert('Kalau sudah membayar, pilih Cek status pembayaran.');
-        return;
-      }
-      await check(true,'cancel');
+    root.querySelector('#open-qris')?.addEventListener('click',()=>{
+      wantsQR=true;
+      renderQR();
+      if (!order) check(true);
     });
+    renderQR();
     if (!waiting && config && !config.ready) alert('QRIS belum aktif. Hubungi pengelola untuk mengaktifkan Midtrans.');
   }
 
@@ -149,17 +221,30 @@ export function createCheckout({root, onPaid, onHome}) {
     }
     remember({id:token(),code:entered});
     order = null;
+    wantsQR=true;
+    checkedExpiry=false;
+    qrDeadline=null;
     await start();
   }
 
   function accept(row) {
+    const priorExpiry = order?.expiresAt;
     order = row;
+    if (row.status === 'pending' && Number.isFinite(row.expiresAt) && Number.isFinite(row.serverNow)) {
+      const remaining = Math.max(0,row.expiresAt-row.serverNow);
+      const estimate = performance.now()+remaining;
+      if (priorExpiry!==row.expiresAt || qrDeadline===null) {
+        qrDeadline=estimate;
+        checkedExpiry=false;
+      } else qrDeadline=Math.min(qrDeadline,estimate);
+    }
     if (row.status === 'paid') {
       hide();
       onPaid(active.id);
       return true;
     }
     if (row.status !== 'pending') {
+      closeQR();
       remember(null);
       order = null;
       quote = null;
@@ -189,7 +274,10 @@ export function createCheckout({root, onPaid, onHome}) {
       if (accept(row)) return;
     } catch (error) {
       if (run !== generation) return;
-      if ([400,404,409,410].includes(error.status)) remember(null);
+      if ([400,404,409,410].includes(error.status)) {
+        closeQR();
+        remember(null);
+      }
       errorMessage = error.message;
     } finally {
       if (run === generation) {
@@ -212,9 +300,12 @@ export function createCheckout({root, onPaid, onHome}) {
       if (run !== generation) return;
       pending = false;
       const prior = order?.qr;
+      const priorExpiry = order?.expiresAt;
       if (accept(row)) return;
-      if (prior !== row.qr || manual) renderCheckout();
-      if (manual) alert('Pembayaran belum diterima. Tunggu sebentar setelah memindai QRIS.');
+      if (prior !== row.qr || priorExpiry !== row.expiresAt || manual) renderCheckout();
+      if (manual) alert(qrDeadline!==null && performance.now()>=qrDeadline
+        ? 'Menunggu konfirmasi akhir dari Midtrans.'
+        : 'Pembayaran belum diterima. Tunggu sebentar setelah memindai QRIS.');
     } catch (error) {
       if (run !== generation) return;
       if (error.status === 404 && !order) {
@@ -223,6 +314,7 @@ export function createCheckout({root, onPaid, onHome}) {
         return;
       }
       if (error.status === 410) {
+        closeQR();
         remember(null);
         order = null;
         renderCheckout();
@@ -250,6 +342,9 @@ export function createCheckout({root, onPaid, onHome}) {
       order = null;
       quote = null;
       appliedCode = '';
+      wantsQR=Boolean(active);
+      qrDeadline=null;
+      checkedExpiry=false;
       renderCheckout();
       if (active) await check(true);
     },

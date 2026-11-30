@@ -50,6 +50,13 @@
       "when": 1796072400000,
       "tag": "0006_photo_albums",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796072401000,
+      "tag": "0007_qris_expiry",
+      "breakpoints": true
     }
   ]
 }

@@ -16,6 +16,7 @@ function loadShop() {
 }
 const checkout = createCheckout({
   root:app,
+  dialog:$('#qris-dialog'),
   onPaid(id) {
     state.sessionId = id;
     startCapture();
