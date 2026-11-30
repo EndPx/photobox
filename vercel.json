@@ -3,6 +3,14 @@
   "framework": null,
   "buildCommand": "npm run build",
   "outputDirectory": "dist/client",
+  "redirects": [
+    {
+      "source": "/:path(kasir|cashier\\.html)",
+      "has": [{"type": "host", "value": "photobox-simpang-samping-obor.vercel.app"}],
+      "destination": "https://photobox-git-sand-3efaa7-muhammad-meidy-noor-al-barrys-projects.vercel.app/kasir",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     {"source": "/kasir", "destination": "/cashier.html"},
     {"source": "/api/:route((?!photobox$).+)", "destination": "/api/photobox?photoboxRoute=:route"}

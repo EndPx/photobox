@@ -2,6 +2,7 @@ import app from '../dist/server/index.js';
 import {neonDatabase} from '../apps/api/postgres/database.mjs';
 import {cloudinaryPhotoAlbums} from '../apps/api/cloudinary.mjs';
 
+const privateCashierHost = 'photobox-git-sand-3efaa7-muhammad-meidy-noor-al-barrys-projects.vercel.app';
 const paymentMode = {production:'production',preview:'sandbox',development:'sandbox'}[process.env.VERCEL_ENV];
 
 const env = {
@@ -24,6 +25,13 @@ export default {
       url.pathname = '/api/' + route;
       url.search = '';
       request = new Request(url,request);
+    }
+    // The short test password is only accepted behind Vercel Authentication.
+    if (process.env.VERCEL_ENV === 'preview' && /^\/api\/cashier(?:\/|$)/.test(url.pathname) &&
+        url.hostname !== privateCashierHost && url.hostname !== process.env.VERCEL_URL) {
+      return Response.json({error:'Buka panel kasir melalui alamat privat.'},{
+        status:403,headers:{'Cache-Control':'no-store'}
+      });
     }
     return app.fetch(request,env);
   }

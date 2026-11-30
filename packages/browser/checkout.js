@@ -109,7 +109,7 @@ export function createCheckout({root,dialog,onPaid,onHome}) {
         <p id="qris-reference"></p>
         ${hasQR ? `<div class="qris-validity"><span>Masa berlaku</span><strong id="qris-countdown" role="timer"></strong></div>
           <img id="payment-qr" alt="Kode QRIS untuk sesi ini">
-          <p>${order.mode==='sandbox'?'Gunakan simulator resmi Midtrans Sandbox.':'Pindai QR dengan aplikasi pembayaran di HP.'}</p>`
+          <p>${order.mode==='sandbox'?'Khusus simulator Midtrans Sandbox. Jangan pindai dengan aplikasi bank atau dompet digital.':'Pindai QR dengan aplikasi pembayaran di HP.'}</p>`
           : '<p>QR sedang disiapkan. Jika koneksi terputus, coba lagi dari sesi ini.</p>'}
         <div class="qris-buttons">
           <button class="secondary" id="check-payment" ${pending?'disabled':''}>${hasQR?'Cek status pembayaran':'Coba tampilkan QRIS'}</button>
