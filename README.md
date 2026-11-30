@@ -66,7 +66,7 @@ For the GitHub-backed Vercel deployment, import this repository at its root and 
 
 Use a separate Neon branch and database connection URL for Sandbox. The [database design and ERD](docs/database.md) specify all PostgreSQL keys and relationships. Apply the schema to a fresh branch by running `node apps/api/postgres/migrate.mjs` with that branch's `DATABASE_URL` in the backend environment. If the branch already has the initial schema, run `node apps/api/postgres/migrate.mjs 0002_remove_legacy_vouchers.sql` to apply only the cleanup migration. Add `DATABASE_URL`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, and `MIDTRANS_SANDBOX_SERVER_KEY` to the Vercel Preview environment. Use a commercial Vercel plan for the paid booth.
 
-The studio can print or download the composed JPG directly. For **QR unduhan**, apply the album migration and set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` in the backend environment. The QR opens a signed Cloudinary ZIP with all three poses and the 100 × 148 mm print sheet. The link expires 24 hours after payment. The Sandbox can use a short test-admin password inside Vercel Authentication. Production requires a password of at least 16 characters.
+The studio opens the print dialog from the edited sheet. For **QR unduhan**, apply the album migration and set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` in the backend environment. The QR opens a signed Cloudinary ZIP with all three poses and the 100 × 148 mm print sheet. The link expires 24 hours after payment. The Sandbox can use a short test-admin password inside Vercel Authentication. Production requires a password of at least 16 characters.
 
 ## Sandbox preview and launch checklist
 

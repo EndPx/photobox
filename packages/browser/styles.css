@@ -438,7 +438,6 @@ body[data-screen="result"] .result-controls .primary:hover:not(:disabled) { back
     position: static;
     margin: 10px 0 0;
   }
-  .result-actions #download-button:last-child { grid-column: 1 / -1; }
 }
 
 
@@ -813,4 +812,43 @@ body.kiosk:is([data-screen="capture"],[data-screen="result"]) #app {
 @media screen and (orientation:landscape) and (max-height:740px) {
   .studio-edit .studio-strip { width:min(100%,9svh); }
   .studio-edit .studio-delivery { gap:5px; }
+}
+
+
+.studio-strip { display:grid; grid-template-columns:repeat(var(--preview-copies),minmax(0,1fr)); gap:6px; }
+.studio-strip-copy { position:relative; aspect-ratio:var(--strip-ratio); }
+.studio-capture .print-formats { gap:5px; }
+.studio-capture .print-formats .pill { min-height:44px; padding:5px 8px; font-size:12px; }
+.studio-capture .print-formats .selected { background:#f1dac5; border-color:#a96c70; color:#67242c; }
+.editable-sheet {
+  position:relative;
+  width:min(100%,calc(min(60svh,max(160px,100svh - 303px)) * .67563));
+  aspect-ratio:1181 / 1748;
+}
+body[data-screen="result"] .editable-sheet .sheet-preview {
+  display:block; width:100%; height:100%; max-width:none; max-height:none;
+}
+.sheet-slots { position:absolute; inset:0; pointer-events:none; }
+.sheet-slot {
+  position:absolute; display:grid; place-items:center;
+  pointer-events:auto; touch-action:none; cursor:grab;
+  border:2px solid transparent; border-radius:3px; padding:0; background:transparent;
+}
+.sheet-slot span {
+  display:grid; place-items:center; width:25px; height:25px;
+  border-radius:50%; color:#591f25; background:#fff5e9; font-size:12px;
+  opacity:0;
+}
+.sheet-slot:is(.empty-slot,[aria-pressed="true"],.drag-target,:focus-visible) span { opacity:1; }
+.sheet-slot:is([aria-pressed="true"],.drag-target,:focus-visible) {
+  border-color:#fff5e9; outline:2px solid #8b2332; outline-offset:-4px;
+}
+.sheet-slot.drag-source { background:#591f2550; cursor:grabbing; }
+
+.crop-pose-group { margin:0 0 8px; padding-top:8px; border-top:1px solid var(--line); }
+.crop-pose-label { margin:0 0 6px; color:var(--muted); font-weight:600; font-size:12px; }
+.crop-pose-buttons { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; }
+.studio-edit .crop-pose-buttons .pill {
+  display:grid; place-items:center; border-radius:6px; min-height:44px;
+  padding:3px; font-size:11px; line-height:1.2;
 }

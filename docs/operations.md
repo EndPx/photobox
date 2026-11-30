@@ -16,9 +16,9 @@
 | The kiosk has no activity for 10 minutes | It returns to the welcome screen and clears temporary photos. Use **Lanjutkan sesi** to recover an open or already-paid checkout. |
 | Camera pauses when the app goes to the background | Reopen PhotoBox, choose **Aktifkan kamera**, and continue the remaining poses. |
 | QRIS is canceled or expired | Start another QRIS after the kiosk reports the terminal status. The camera stays locked for that order. |
-| Printer is unavailable | Use **Unduh JPG** to save the print-ready sheet, then print it after recovering the printer. |
+| Printer is unavailable | Use **QR unduhan** to download the album and its print-ready sheet. |
 | Customer wants all files | Use **QR unduhan** after editing. The ZIP contains three poses and the JPG print sheet. Confirm it opens on a separate phone. |
-| Cloudinary is unavailable | Use **Unduh JPG** or **Cetak foto**. The studio can retry a failed album with the same files. |
+| Cloudinary is unavailable | Use **Cetak foto**. The studio can retry a failed album with the same files. |
 
 ## Preview and production
 

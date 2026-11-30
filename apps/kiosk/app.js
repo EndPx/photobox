@@ -1,5 +1,5 @@
 import {DEFAULTS,poseCount} from './model.mjs';
-import {FILTERS,FRAMES,loadFrame,loadPaperTexture,composeSheet} from './frame-art.mjs';
+import {FILTERS,FRAMES,loadFrame,loadPaperTexture,composeSheet,placements,PAPER} from './frame-art.mjs';
 import {api,createCheckout} from './checkout.js';
 const $=s=>document.querySelector(s),app=$('#app'),modal=$('#modal');
 const settings = {...DEFAULTS};
@@ -235,25 +235,52 @@ function showStudioView(view) {
 
 function studioStrip() {
   const frame=FRAMES.find(item=>item.id===state.frame) || FRAMES[0];
-  return `<div id="camera-thumbs" class="studio-strip" data-frame-name="${frame.id}" style="aspect-ratio:${frame.width}/${frame.height}">
-    ${frame.src?`<img class="studio-strip-art" src="${frame.src}" alt="${frame.name}">`:'<span class="studio-strip-art plain-strip" aria-hidden="true"></span>'}
-    ${frame.windows.map(([x,y,right,bottom],i)=>{
-      const width=right-x, height=bottom-y;
-      const clip=frame.paths?.[i]?.map(([px,py])=>`${(px-x)/width*100}% ${(py-y)/height*100}%`).join(',');
-      const editable=state.studioView==='result';
-      const slotStyle=`left:${x/frame.width*100}%;top:${y/frame.height*100}%;width:${width/frame.width*100}%;height:${height/frame.height*100}%;${clip?'clip-path:polygon('+clip+')':''}`;
-      return editable
-        ? `<button type="button" class="shot-thumb" data-slot="${i}" aria-label="Posisi ${i+1}" aria-pressed="false" style="${slotStyle}"><span>${i+1}</span></button>`
-        : `<div class="shot-thumb" style="${slotStyle}"><span>${i+1}</span></div>`;
-    }).join('')}
+  const editable=state.studioView==='result';
+  const copies=editable ? 1 : state.copies;
+  return `<div id="camera-thumbs" class="studio-strip" data-frame-name="${frame.id}" data-preview-copies="${copies}"
+    style="--strip-ratio:${frame.width}/${frame.height};--preview-copies:${copies}">
+    ${Array.from({length:copies},(_,copy)=>`<div class="studio-strip-copy" ${copy?'aria-hidden="true"':''}>
+      ${frame.src?`<img class="studio-strip-art" src="${frame.src}" alt="${frame.name}">`:'<span class="studio-strip-art plain-strip" aria-hidden="true"></span>'}
+      ${frame.windows.map(([x,y,right,bottom],i)=>{
+        const width=right-x, height=bottom-y;
+        const clip=frame.paths?.[i]?.map(([px,py])=>`${(px-x)/width*100}% ${(py-y)/height*100}%`).join(',');
+        const slotStyle=`left:${x/frame.width*100}%;top:${y/frame.height*100}%;width:${width/frame.width*100}%;height:${height/frame.height*100}%;${clip?'clip-path:polygon('+clip+')':''}`;
+        return editable
+          ? `<button type="button" class="shot-thumb" data-pose-index="${i}" data-slot="${i}" aria-pressed="false" style="${slotStyle}"><span>${i+1}</span></button>`
+          : `<div class="shot-thumb" data-pose-index="${i}" style="${slotStyle}"><span>${i+1}</span></div>`;
+      }).join('')}
+    </div>`).join('')}
   </div>`;
 }
 
-function deliveryActions(showJpg=false) {
+function printFormatOptions() {
+  return `<div class="studio-format">
+    <p class="studio-format-label">Format cetak · 10 × 14,8 cm</p>
+    <div class="filter-options print-formats" aria-label="Jumlah salinan per lembar">
+      ${[['1','1 frame besar'],['2','2 salinan kecil']].map(([id,name])=>`<button class="pill ${state.copies===Number(id)?'selected':''}" type="button"
+        data-copies="${id}" aria-pressed="${state.copies===Number(id)}">${name}</button>`).join('')}
+    </div>
+  </div>`;
+}
+
+function connectPrintFormat(callback) {
+  const buttons=[...document.querySelectorAll('[data-copies]')];
+  buttons.forEach(button=>button.addEventListener('click',()=>{
+    const copies=Number(button.dataset.copies);
+    if(state.busy || copies===state.copies)return;
+    state.copies=copies;
+    buttons.forEach(option=>{
+      option.classList.toggle('selected',option===button);
+      option.setAttribute('aria-pressed',option===button);
+    });
+    callback();
+  }));
+}
+
+function deliveryActions() {
   return `<div class="result-actions">
     <button class="primary" id="print-button" type="button" disabled>Cetak foto</button>
     <button class="secondary" id="share-button" type="button" disabled>QR unduhan</button>
-    ${showJpg?'<button class="secondary" id="download-button" type="button" disabled>Unduh JPG</button>':''}
   </div>`;
 }
 
@@ -297,6 +324,7 @@ function captureScreen() {
           <span>${seconds} detik</span></label>`).join('')}</div>
       </fieldset>
       ${thumbnailRail('Frame',frameOptions())}
+      ${printFormatOptions()}
       <div class="capture-filter">${thumbnailRail('Filter',filterTiles(filterSample))}</div>
     </section>
     <aside class="studio-delivery" aria-label="Pratinjau pose">
@@ -315,6 +343,7 @@ function captureScreen() {
     if (!state.busy && countdownOptions.includes(seconds)) state.countdown=seconds;
   });
   attachFrames(refreshStudioStrip);
+  connectPrintFormat(refreshStudioStrip);
   const filters = [...document.querySelectorAll('.capture-filter [data-filter]')];
   filters.forEach(button=>button.addEventListener('click',()=>{
     if (state.busy) return;
@@ -371,7 +400,7 @@ function updateCameraControls() {
   $('#shutter-label').textContent = complete ? 'Semua pose sudah diambil' : state.busy ? 'Sedang mengambil foto…' : 'Mulai Foto';
   const cancelRetake = $('#cancel-retake');
   if (cancelRetake) cancelRetake.disabled=state.busy;
-  document.querySelectorAll('.studio-capture [data-frame]').forEach(button=>button.disabled=state.busy);
+  document.querySelectorAll('.studio-capture :is([data-frame],[data-copies])').forEach(button=>button.disabled=state.busy);
   document.querySelectorAll('.capture-filter [data-filter]').forEach(button=>button.disabled=state.busy);
   $('#brand-home').disabled=state.busy;
   document.querySelectorAll('[name="capture-countdown"]').forEach(input=>input.disabled=state.busy);
@@ -445,7 +474,8 @@ async function takeSequence() {
 function updateThumbs(photos=state.photos) {
   const progress=$('#pose-progress');
   if(progress)progress.textContent=photos.filter(Boolean).length+' / '+poseCount(state.layout);
-  document.querySelectorAll('.shot-thumb').forEach((slot,index)=>{
+  document.querySelectorAll('.shot-thumb').forEach(slot=>{
+    const index=Number(slot.dataset.poseIndex);
     if(!photos[index]){
       if (slot.querySelector('img')) {
         const number=document.createElement('span');
@@ -470,7 +500,10 @@ function resultScreen() {
   const edit = state.edits[state.editPose] || defaultEdit;
   $('#studio').innerHTML = `
       <div class="preview-board result-board studio-stage">
-        <img class="sheet-preview" id="result-preview" alt="Pratinjau lembar cetak" hidden>
+        <div class="editable-sheet" id="editable-sheet" hidden>
+          <img class="sheet-preview" id="result-preview" alt="Pratinjau lembar cetak">
+          <div class="sheet-slots" id="sheet-slots"></div>
+        </div>
         <p class="board-caption" id="result-status" role="status"></p>
       </div>
       <div class="result-controls studio-tools">
@@ -480,17 +513,17 @@ function resultScreen() {
         </nav>
         <section class="control-section" data-editor-panel="frame" ${state.editorTab==='frame'?'':'hidden'}>
           ${thumbnailRail('Frame',frameOptions())}
-          <p class="studio-format-label">Format cetak · 10 × 14,8 cm</p>
-          <div class="filter-options print-formats" aria-label="Jumlah salinan per lembar">
-            ${[['1','1 frame besar'],['2','2 salinan kecil']].map(([id,name])=>`<button class="pill ${state.copies===Number(id)?'selected':''}" data-copies="${id}" aria-pressed="${state.copies===Number(id)}">${name}</button>`).join('')}
-          </div>
+          ${printFormatOptions()}
         </section>
         <section class="control-section" data-editor-panel="filter" ${state.editorTab==='filter'?'':'hidden'}>
           ${thumbnailRail('Filter',filterTiles(photoThumb))}
         </section>
         <section class="control-section crop-settings" data-editor-panel="crop" ${state.editorTab==='crop'?'':'hidden'}>
-          <div class="filter-options" aria-label="Pose yang diedit">
+          <div class="crop-pose-group">
+            <p class="crop-pose-label">Pose yang diedit</p>
+            <div class="crop-pose-buttons" role="group" aria-label="Pose yang diedit">
             ${state.photos.map((_,i)=>`<button class="pill" data-pose="${i}" aria-pressed="${i===state.editPose}">Pose ${i+1}</button>`).join('')}
+              </div>
           </div>
           <label>Perbesar <input type="range" min="1" max="1.75" step=".025" value="${edit.zoom}" data-crop="zoom"></label>
           <label>Geser kanan-kiri <input type="range" min="-1" max="1" step=".05" value="${edit.x}" data-crop="x"></label>
@@ -506,10 +539,9 @@ function resultScreen() {
           <button class="quiet" id="remove-pose" type="button" hidden></button>
           <button class="quiet" id="undo-remove-pose" type="button" hidden>Urungkan hapus</button>
         </div>
-        ${deliveryActions(true)}
+        ${deliveryActions()}
         <div class="footer-actions">
           <button class="retake" id="retake-button">Foto ulang</button>
-          <button class="quiet" id="finish-button">Selesaikan sesi</button>
         </div>
       </aside>`;
 
@@ -543,23 +575,22 @@ function resultScreen() {
     syncCrop();
     updateResult();
   });
-  for (const key of ['copies','filter']) {
-    const options = document.querySelectorAll('[data-'+key+']');
-    options.forEach(button=>button.addEventListener('click',()=>{
-      state[key] = key === 'copies' ? Number(button.dataset[key]) : button.dataset[key];
-      options.forEach(option=>{
-        option.classList.toggle('selected',option === button);
-        option.setAttribute('aria-pressed',option === button);
-      });
-      updateResult();
-    }));
-  }
+  connectPrintFormat(updateResult);
+  const filters=document.querySelectorAll('.studio-edit [data-filter]');
+  filters.forEach(button=>button.addEventListener('click',()=>{
+    state.filter=button.dataset.filter;
+    filters.forEach(option=>{
+      option.classList.toggle('selected',option===button);
+      option.setAttribute('aria-pressed',option===button);
+    });
+    updateResult();
+  }));
 
   bind('print-button',event=>{
     if (!state.result) return;
     const printButton = event.currentTarget;
     const afterPrint = ()=>{
-      if (printButton.isConnected && !modal.open) finishConfirm(true);
+      if (printButton.isConnected && !modal.open) finishConfirm();
     };
     window.addEventListener('afterprint',afterPrint,{once:true});
     try { window.print(); }
@@ -568,14 +599,12 @@ function resultScreen() {
       toast('Dialog cetak tidak bisa dibuka.');
     }
   });
-  bind('download-button',downloadResult);
   bind('share-button',openAlbumDialog);
   bind('retake-button',openRetakeDialog);
-  bind('finish-button',()=>finishConfirm());
 }
 
 function connectPoseEditor() {
-  const delivery=$('.studio-edit .studio-delivery');
+  const editor=$('#studio');
   const remove=$('#remove-pose');
   const undo=$('#undo-remove-pose');
   let drag=null;
@@ -590,7 +619,7 @@ function connectPoseEditor() {
     updateResult();
   };
 
-  delivery.addEventListener('click',event=>{
+  editor.addEventListener('click',event=>{
     const button=event.target.closest('[data-slot]');
     if(!button || (suppressClick && event.detail>0))return;
     const slot=Number(button.dataset.slot);
@@ -601,35 +630,35 @@ function connectPoseEditor() {
       syncPoseControls();
     }
   });
-  delivery.addEventListener('pointerdown',event=>{
+  editor.addEventListener('pointerdown',event=>{
     const button=event.target.closest('[data-slot]');
     suppressClick=false;
     if(!button || !state.photos[Number(button.dataset.slot)] || event.button!==0)return;
     drag={button,id:event.pointerId,x:event.clientX,y:event.clientY,active:false};
     button.setPointerCapture(event.pointerId);
   });
-  delivery.addEventListener('pointermove',event=>{
+  editor.addEventListener('pointermove',event=>{
     if(!drag || drag.id!==event.pointerId)return;
     if(!drag.active && Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<8)return;
     drag.active=true;
     drag.button.classList.add('drag-source');
     const target=document.elementFromPoint(event.clientX,event.clientY)?.closest('[data-slot]');
-    delivery.querySelectorAll('[data-slot]').forEach(button=>button.classList.toggle('drag-target',button===target && button!==drag.button));
+    editor.querySelectorAll('[data-slot]').forEach(button=>button.classList.toggle('drag-target',button===target && button!==drag.button));
   });
   const endDrag=event=>{
     if(!drag || drag.id!==event.pointerId)return;
     const {button,active}=drag;
     drag=null;
     button.classList.remove('drag-source');
-    delivery.querySelector('.drag-target')?.classList.remove('drag-target');
+    editor.querySelector('.drag-target')?.classList.remove('drag-target');
     if(!active)return;
     suppressClick=true;
     if(event.type!=='pointerup')return;
     const target=document.elementFromPoint(event.clientX,event.clientY)?.closest('[data-slot]');
-    if(target && delivery.contains(target))swap(Number(button.dataset.slot),Number(target.dataset.slot));
+    if(target && editor.contains(target))swap(Number(button.dataset.slot),Number(target.dataset.slot));
   };
-  delivery.addEventListener('pointerup',endDrag);
-  delivery.addEventListener('pointercancel',endDrag);
+  editor.addEventListener('pointerup',endDrag);
+  editor.addEventListener('pointercancel',endDrag);
   remove.addEventListener('click',()=>{
     const slot=state.selectedSlot;
     if(slot===null || !state.photos[slot])return;
@@ -656,7 +685,9 @@ function syncPoseControls() {
   document.querySelectorAll('[data-slot]').forEach(button=>{
     const slot=Number(button.dataset.slot);
     button.setAttribute('aria-pressed',slot===selected);
-    button.setAttribute('aria-label','Posisi '+(slot+1)+(state.photos[slot]?'':' kosong, ambil ulang'));
+    const label=button.classList.contains('sheet-slot')?'Posisi '+(slot+1)+' di lembar cetak':'Posisi '+(slot+1);
+    button.setAttribute('aria-label',label+(state.photos[slot]?'':' kosong, ambil ulang'));
+    button.classList.toggle('empty-slot',!state.photos[slot]);
   });
   remove.hidden=selected===null;
   if (selected!==null) remove.textContent='Hapus pose '+(selected+1);
@@ -668,10 +699,27 @@ function syncPoseControls() {
 
 function refreshStudioStrip() {
   const strip=$('#camera-thumbs');
-  if (strip.dataset.frameName===state.frame) return;
+  const copies=state.studioView==='result' ? 1 : state.copies;
+  if (strip.dataset.frameName===state.frame && Number(strip.dataset.previewCopies)===copies) return;
   strip.outerHTML=studioStrip();
   updateThumbs();
   if(state.studioView==='result')syncPoseControls();
+}
+
+function syncSheetSlots(frame,copies) {
+  const overlay=$('#sheet-slots');
+  const layout=frame.id+':'+copies;
+  if(overlay.dataset.layout===layout)return;
+  overlay.dataset.layout=layout;
+  overlay.hidden=true;
+  overlay.innerHTML=placements(frame,copies).map((area,copy)=>frame.windows.map(([x,y,right,bottom],index)=>{
+    const left=(area.x+x*area.scale)/PAPER.width*100;
+    const top=(area.y+y*area.scale)/PAPER.height*100;
+    const width=(right-x)*area.scale/PAPER.width*100;
+    const height=(bottom-y)*area.scale/PAPER.height*100;
+    return `<button class="sheet-slot" type="button" data-slot="${index}" ${copy?'tabindex="-1" aria-hidden="true"':''}
+      aria-pressed="false" style="left:${left}%;top:${top}%;width:${width}%;height:${height}%"><span>${index+1}</span></button>`;
+  }).join('')).join('');
 }
 
 let renderToken = 0;
@@ -680,6 +728,7 @@ async function updateResult() {
   const frame = FRAMES.find(item=>item.id===state.frame) || FRAMES[0];
   refreshStudioStrip();
   updateThumbs();
+  syncSheetSlots(frame,state.copies);
   syncPoseControls();
   const options = {copies:state.copies,filter:state.filter,demo:state.demo,edits:[...state.edits]};
   const preview = $('#result-preview');
@@ -707,7 +756,8 @@ async function updateResult() {
     await print.decode();
     if (!isCurrent()) return;
     if(complete)state.result = result;
-    preview.hidden = false;
+    $('#editable-sheet').hidden=false;
+    $('#sheet-slots').hidden=false;
     status.textContent = !complete ? 'Isi slot kosong sebelum mencetak atau mengunduh.' : options.copies===2 ? '2 salinan kecil dalam 1 lembar' : '1 frame besar dalam 1 lembar';
     if(!complete)return;
     canvas.toBlob(blob=>{
@@ -717,7 +767,7 @@ async function updateResult() {
     },'image/jpeg',.95);
   } catch (error) {
     if (isCurrent()) {
-      preview.hidden = true;
+      $('#editable-sheet').hidden=true;
       status.textContent = 'Frame gagal dimuat. Pilih ulang frame untuk mencoba lagi.';
     }
   }
@@ -727,7 +777,6 @@ function filename() {
   const date = new Date().toISOString().replace(/[:.]/g,'-');
   return `simpang-samping-obor-${state.frame}-${date}${state.demo?'-demo':''}.jpg`;
 }
-function downloadResult(){if(!state.result)return;const a=document.createElement('a'),url=state.file?URL.createObjectURL(state.file):state.result;a.href=url;a.download=filename();document.body.append(a);a.click();a.remove();if(url.startsWith('blob:'))setTimeout(()=>URL.revokeObjectURL(url),60000);toast('Jika foto terbuka di tab baru, gunakan Bagikan → Simpan Gambar.');}
 function openRetakeDialog() {
   openModal(`<div class="modal-head"><h2>Foto ulang</h2>${closeButton()}</div>
     <p>Pilih pose yang ingin diambil ulang. Foto lama tetap tersedia sampai foto pengganti berhasil diambil.</p>
@@ -760,7 +809,7 @@ function albumJpeg(source,maxEdge,maxBytes) {
     const encode=quality=>canvas.toBlob(blob=>{
       if (blob && blob.size<=maxBytes) resolve(blob);
       else if (quality>.6) encode(quality-.14);
-      else reject(new Error('File terlalu besar. Gunakan Unduh JPG.'));
+      else reject(new Error('File terlalu besar untuk QR. Hasil masih bisa dicetak.'));
     },'image/jpeg',quality);
     encode(.9);
   });
@@ -817,12 +866,8 @@ function openAlbumDialog() {
   });
 }
 
-function finishConfirm(fromPrint=false) {
-  const title = fromPrint ? 'Selesaikan sesi foto?' : 'Sudah simpan fotonya?';
-  const message = fromPrint
-    ? 'Kalau hasil sudah dicetak, pilih Ya, selesai. Kalau cetak dibatalkan, kembali ke hasil untuk mencoba lagi.'
-    : 'Unduh atau cetak dulu sebelum kembali ke layar awal.';
-  openModal(`<div class="modal-head"><h2>${title}</h2>${closeButton()}</div><p>${message}</p><div class="modal-actions"><button class="secondary" id="stay-result">Kembali ke hasil</button><button class="primary" id="confirm-finish">Ya, selesai</button></div>`);
+function finishConfirm() {
+  openModal(`<div class="modal-head"><h2>Selesaikan sesi foto?</h2>${closeButton()}</div><p>Kalau hasil sudah dicetak, pilih Ya, selesai. Kalau cetak dibatalkan, kembali ke hasil untuk mencoba lagi.</p><div class="modal-actions"><button class="secondary" id="stay-result">Kembali ke hasil</button><button class="primary" id="confirm-finish">Ya, selesai</button></div>`);
   bind('stay-result',()=>modal.close());
   bind('confirm-finish',async event=>{
     const button = event.currentTarget;
@@ -855,7 +900,7 @@ function help() {
     ? 'Untuk mode uji, pindai QRIS menggunakan simulator resmi Midtrans Sandbox.'
     : 'Buka QRIS dan ikuti petunjuk pembayaran yang tampil.';
   openModal(`<div class="modal-head"><h2>Cara pakai Photobox</h2>${closeButton()}</div>
-    <ol class="help-list"><li>Ketuk layar untuk mulai. Kalau punya kode promo dari kasir, masukkan sebelum membuka QRIS.</li><li>${paymentHint}</li><li>Aktifkan kamera dan tekan Mulai Foto untuk hitung mundur. Ada 3 pose.</li><li>Ambil ulang jika perlu, pilih frame, lalu cetak atau unduh JPG.</li></ol>
+    <ol class="help-list"><li>Ketuk layar untuk mulai. Kalau punya kode promo dari kasir, masukkan sebelum membuka QRIS.</li><li>${paymentHint}</li><li>Aktifkan kamera dan tekan Mulai Foto untuk hitung mundur. Ada 3 pose.</li><li>Ambil ulang jika perlu, pilih frame, lalu cetak atau unduh lewat QR.</li></ol>
     <p>Hasil foto dibuat di perangkat ini. Simpan sebelum sesi ditutup.</p>
     <button class="primary" id="help-done">Siap</button>`);
   bind('help-done',()=>modal.close());
