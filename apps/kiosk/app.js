@@ -850,7 +850,7 @@ function openAlbumDialog() {
   const sheet=$('#result-preview');
   const sessionId=state.sessionId;
   openModal(`<div class="modal-head"><h2>Unduh foto ke HP</h2>${closeButton()}</div>
-    <p>Pindai QR untuk mengunduh satu JPG hasil edit sesuai format cetak pilihanmu. Tautan berlaku hingga 24 jam sejak pembayaran.</p>
+    <p>Pindai QR untuk mengunduh satu JPG hasil edit sesuai format cetak pilihanmu. Tautan berlaku sementara.</p>
     <button class="primary" id="create-album">Buat QR unduhan</button>
     <div class="album-output" id="album-output" role="status"></div>`);
   bind('create-album',async event=>{

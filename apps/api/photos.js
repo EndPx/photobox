@@ -32,9 +32,15 @@ async function photoAlbum(request, env) {
   const id = request.headers.get('X-Photo-Session');
   const order = await getOrder(env.DB,id);
   const now = Date.now();
-  const expiresAt = order?.paid_at + PHOTO_LIFETIME;
-  if (!order?.paid_at || order.is_trial || expiresAt <= now || !['paid','completed'].includes(order.status) ||
-      (env.PAYMENT_MODE && order.mode !== env.PAYMENT_MODE)) throw new Problem(403,'Sesi foto belum dibayar atau sudah berakhir.');
+  if (!order || (env.PAYMENT_MODE && order.mode !== env.PAYMENT_MODE)) {
+    throw new Problem(403,'Sesi foto tidak ditemukan di PhotoBox ini.');
+  }
+  // Temporary Sandbox access. Only the download endpoint accepts unpaid sessions.
+  const sandboxDownload = env.PAYMENT_MODE === 'sandbox';
+  const expiresAt = (sandboxDownload ? now : order.paid_at) + PHOTO_LIFETIME;
+  if (!sandboxDownload && (!order.paid_at || order.is_trial || expiresAt <= now || !['paid','completed'].includes(order.status))) {
+    throw new Problem(403,'Sesi foto belum dibayar atau sudah berakhir.');
+  }
 
   const type = request.headers.get('Content-Type') || '';
   let bytes;

@@ -29,6 +29,8 @@
 
 Apply the migrations listed in the [database design](database.md). Grant the runtime role only the table operations it needs. Supply `DATABASE_URL`, `ADMIN_USERNAME`, and `ADMIN_PASSWORD` in the matching Vercel environment. Supply the Cloudinary connection variables after applying the photo album migration. Keep the keys in the backend environment and use an eligible Vercel plan for commercial traffic.
 
+The Sandbox temporarily allows JPG downloads for an existing session regardless of payment status, with a 24-hour link issued on request. The Sandbox checkout and completion rules still apply.
+
 The Vercel runtime selects the payment mode from its environment. Preview payments are tested only in the Midtrans simulator. A production deployment needs its own QRIS credentials and a physically tested iPad and printer before accepting customers.
 
 ## Acceptance status

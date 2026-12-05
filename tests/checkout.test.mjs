@@ -163,6 +163,22 @@ test('admin sessions, reusable vouchers, settlement, reporting, and parallel pho
   assert.equal((await call('shop')).payload.photoAlbum,false);
   env.PHOTO_ALBUMS = albumAdapter;
 
+  const downloadOnlyId = newId();
+  await database.prepare(`INSERT INTO orders (id,reference,base_amount,discount,total,mode,status,created_at)
+    VALUES (?,?,35000,0,35000,'sandbox','expired',?)`).bind(downloadOnlyId,downloadOnlyId,Date.now()-48*3600000).run();
+  assert.equal((await album(downloadOnlyId)).status,403);
+  env.PAYMENT_MODE = 'sandbox';
+  const unpaidDownload = await album(downloadOnlyId);
+  assert.equal(unpaidDownload.status,200);
+  assert((await unpaidDownload.json()).expiresAt > Date.now()+23*3600000);
+  assert.equal((await album(trialId)).status,200);
+  assert.equal((await album(newId())).status,403);
+  assert.equal((await call('order/complete',{id:downloadOnlyId})).status,409);
+  const expired = await database.prepare('SELECT status,paid_at FROM orders WHERE id=?').bind(downloadOnlyId).first();
+  assert.equal(expired.status,'expired');
+  assert.equal(expired.paid_at,null);
+  env.PAYMENT_MODE = undefined;
+
   const ledger = await call('cashier/dashboard',undefined,{cashier:true});
   assert.equal(ledger.payload.metrics.revenue,30000);
   assert.equal(ledger.payload.metrics.total,1);
