@@ -11,11 +11,11 @@ test('admin sessions, reusable vouchers, settlement, reporting, and photo albums
   const uploads = [];
   let failUpload = false;
   const albumAdapter = {
-    async upload(folder,files) {
-      uploads.push({folder,names:Object.keys(files)});
+    async upload(publicId,file) {
+      uploads.push({publicId,bytes:new Uint8Array(await file.arrayBuffer())});
       if (failUpload) throw Error('Fixture upload failure');
     },
-    archive(folder,until) { return 'https://api.cloudinary.com/test/archive?album='+folder+'&expiry='+until; }
+    download(publicId,until) { return 'https://api.cloudinary.com/test/download?format=jpg&public_id='+publicId+'&expiry='+until; }
   };
   const env = {DB:database,PHOTO_ALBUMS:albumAdapter,ADMIN_USERNAME:'operator',ADMIN_PASSWORD:'fixture-password-123',MIDTRANS_SANDBOX_SERVER_KEY:'SB-fixture-server-key'};
   const origin = 'https://photobox.test';
@@ -98,16 +98,15 @@ test('admin sessions, reusable vouchers, settlement, reporting, and photo albums
 
   const album = (session,marker=224,requestOrigin=origin,variant='current') => {
     const photoBytes = Uint8Array.of(255,216,255,marker,255,217);
-    const form = new FormData();
-    const names = ['pose-1','pose-2','pose-3'];
-    if (variant!=='legacy') names.push('pose-4');
-    if (variant!=='missing') names.push('lembar-cetak');
-    for (const name of names) {
-      form.set(name,new Blob([photoBytes],{type:'image/jpeg'}),name+'.jpg');
+    const headers = new Headers({Origin:requestOrigin,'X-Photo-Session':session});
+    let body = photoBytes;
+    if (variant === 'current') headers.set('Content-Type','image/jpeg');
+    else {
+      body = new FormData();
+      body.set('pose-1',new Blob(['unused'],{type:'image/jpeg'}),'pose-1.jpg');
+      if (variant==='legacy') body.set('lembar-cetak',new Blob([photoBytes],{type:'image/jpeg'}),'lembar-cetak.jpg');
     }
-    return worker.fetch(new Request(origin+'/api/photo/album',{
-      method:'POST',headers:{Origin:requestOrigin,'X-Photo-Session':session},body:form
-    }),env);
+    return worker.fetch(new Request(origin+'/api/photo/album',{method:'POST',headers,body}),env);
   };
   assert.equal((await album(newId())).status,403);
   assert.equal((await album(trialId)).status,403);
@@ -120,15 +119,16 @@ test('admin sessions, reusable vouchers, settlement, reporting, and photo albums
   assert.match(url,/^https:\/\/api\.cloudinary\.com/);
   assert(expiresAt>Date.now());
   assert(!url.includes(id));
+  assert.equal(new URL(url).searchParams.get('format'),'jpg');
   assert.equal((await album(id)).status,200);
   assert.equal(uploads.length,1);
-  assert.deepEqual(uploads[0].names,['pose-1','pose-2','pose-3','pose-4','lembar-cetak']);
+  assert.deepEqual(uploads[0].bytes,Uint8Array.of(255,216,255,224,255,217));
   failUpload = true;
   assert.equal((await album(id,225)).status,502);
   failUpload = false;
   assert.equal((await album(id,225)).status,200);
   assert.equal((await album(id,226,origin,'legacy')).status,200);
-  assert.deepEqual(uploads.at(-1).names,['pose-1','pose-2','pose-3','lembar-cetak']);
+  assert.deepEqual(uploads.at(-1).bytes,Uint8Array.of(255,216,255,226,255,217));
   assert.equal((await album(id,227)).status,409);
   const saved=await database.prepare("SELECT COUNT(*) AS count FROM photo_albums WHERE order_id=? AND status='ready'").bind(id).first('count');
   assert.equal(saved,3);

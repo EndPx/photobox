@@ -55,7 +55,7 @@ erDiagram
         bigint updated_at
     }
     ORDERS ||--o| PHOTO_EMAIL_DELIVERIES : "historical email metadata"
-    ORDERS ||--o{ PHOTO_ALBUMS : "photo archives"
+    ORDERS ||--o{ PHOTO_ALBUMS : "photo downloads"
     PROMO_CODES o|--o{ ORDERS : "reusable voucher"
 ```
 
@@ -68,6 +68,6 @@ erDiagram
 | Midtrans identity | The merchant reference is unique. Only a matching Midtrans settlement can move a new order to paid. Historical trial rows retain their original status for reporting. |
 | Admin access | Credentials are backend environment values. PostgreSQL stores session digests, expiry, and the login attempt counter. These records have no user FK because no user credential table exists. |
 | Historical email metadata | One record per paid order uses the order ID as PK and FK. The recipient digest and send state prevent duplicate messages. This table is retained for migrations from earlier builds. |
-| Cloudinary photo albums | One order can publish up to three distinct album revisions. Each archive is linked to its paid order. Images are stored as authenticated Cloudinary assets. PostgreSQL only stores the album fingerprint, upload state, and attempt count. |
+| Cloudinary photo albums | One order can publish up to three distinct print-sheet revisions. Each download is linked to its paid order. Each JPG is stored as an authenticated Cloudinary asset. PostgreSQL only stores the album fingerprint, upload state, and attempt count. |
 
 The [initial migration](../apps/api/postgres/0001_initial.sql), [voucher cleanup migration](../apps/api/postgres/0002_remove_legacy_vouchers.sql), [historical email delivery migration](../apps/api/postgres/0003_photo_email_deliveries.sql), [Cloudinary album migration](../apps/api/postgres/0004_photo_albums.sql), and [QRIS expiry migration](../apps/api/postgres/0005_qris_expiry.sql) build this schema in order. Run all migrations on a fresh Neon branch. An existing branch needs only its outstanding migrations.

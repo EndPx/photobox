@@ -26,7 +26,7 @@ Portrait is the primary iPad orientation. Keep navigation, the primary action, a
 
 ## Primitives
 
-Use primary, secondary, and quiet buttons with visible focus, disabled states, and explicit selected states. The three editor tabs switch tools without moving the preview. Filter tiles show recognizable examples. A code row groups its value with copy and disable actions. A single studio layout contains the camera and editor modes. The camera preview is dark and the paper-colored control panel groups the poses, countdown choice, and capture actions. Retake preserves the prior poses until replacements are captured. A QR dialog gives the user access to the complete album.
+Use primary, secondary, and quiet buttons with visible focus, disabled states, and explicit selected states. The three editor tabs switch tools without moving the preview. Filter tiles show recognizable examples. A code row groups its value with copy and disable actions. A single studio layout contains the camera and editor modes. The camera preview is dark and the paper-colored control panel groups the poses, countdown choice, and capture actions. Retake preserves the prior poses until replacements are captured. A QR dialog downloads one JPG of the edited print sheet. Each frame places the four portrait poses in a two-by-two grid separated by thin horizontal and vertical lines.
 
 ## Motion
 

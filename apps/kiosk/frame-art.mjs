@@ -22,31 +22,39 @@ export function adjustedCrop(photo, width, height, edit) {
 export const PAPER = {width:1181,height:1748};
 
 const portraitFrame = ({mount,...frame}) => {
-  const gap = 18;
+  const gap = 24;
   const [left,top,right,bottom] = mount;
   const {count,width,height} = POSE_FORMAT;
   const unit = Math.floor(Math.min(
-    (right-left-2*gap)/width,
-    (bottom-top-(count+1)*gap)/(count*height)
+    (right-left-3*gap)/(2*width),
+    (bottom-top-3*gap)/(2*height)
   ));
   const photoWidth = width*unit;
   const photoHeight = height*unit;
-  const x = Math.round((left+right-photoWidth)/2);
-  const stripHeight = count*photoHeight+(count-1)*gap;
-  const startY = Math.round((top+bottom-stripHeight)/2);
+  const gridWidth = 2*photoWidth+gap;
+  const gridHeight = 2*photoHeight+gap;
+  const startX = Math.round((left+right-gridWidth)/2);
+  const startY = Math.round((top+bottom-gridHeight)/2);
   const windows = Array.from({length:count},(_,index)=>{
-    const y = startY+index*(photoHeight+gap);
+    const x = startX+(index%2)*(photoWidth+gap);
+    const y = startY+Math.floor(index/2)*(photoHeight+gap);
     return [x,y,x+photoWidth,y+photoHeight];
   });
+  const midX = startX+photoWidth+gap/2;
+  const midY = startY+photoHeight+gap/2;
+  const dividers = [
+    [midX-2,startY,midX+2,startY+gridHeight],
+    [startX,midY-2,startX+gridWidth,midY+2]
+  ];
   const src = frame.color ? '/art/'+frame.id+'.webp' : null;
-  return {width:941,...frame,mount,windows,src};
+  return {width:941,...frame,mount,windows,dividers,src};
 };
 
 export const FRAMES = [
-  {id:'special-day',name:'Special Day',height:1671,mount:[106,351,650,1332],color:'#f4dfc7'},
-  {id:'momen-kita',name:'Momen Kita',height:1672,mount:[120,260,761,1402],color:'#671d22'},
-  {id:'obor-after-dark',name:'Obor After Dark',height:1671,mount:[190,253,751,1394],color:'#2c1017'},
-  {id:'plain',name:'Tanpa frame',height:1671,mount:[26,26,915,1645]}
+  {id:'special-day',name:'Special Day',height:1671,mount:[106,351,650,1332],color:'#f4dfc7',ink:'#89363b'},
+  {id:'momen-kita',name:'Momen Kita',height:1672,mount:[120,260,761,1402],color:'#671d22',ink:'#e8bb96'},
+  {id:'obor-after-dark',name:'Obor After Dark',height:1671,mount:[190,253,751,1394],color:'#2c1017',ink:'#caa37f'},
+  {id:'plain',name:'Tanpa frame',height:1671,mount:[26,26,915,1645],ink:'#8c8282'}
 ].map(portraitFrame);
 
 export function placements(frame, copies) {
@@ -109,6 +117,11 @@ export function composeSheet(frame, artwork, photos, {copies, filter, demo, pape
       front.fillRect(left,top,w,h);
     }
   });
+
+  front.fillStyle=frame.ink;
+  for (const [left,top,right,bottom] of frame.dividers) {
+    front.fillRect(left,top,right-left,bottom-top);
+  }
 
   const sheet = document.createElement('canvas');
   sheet.width = PAPER.width;

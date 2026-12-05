@@ -1,5 +1,5 @@
 import {DEFAULTS,POSE_FORMAT} from './model.mjs';
-import {FILTERS,FRAMES,loadFrame,loadPaperTexture,composeSheet,placements,PAPER,adjustedCrop} from './frame-art.mjs';
+import {FILTERS,FRAMES,loadFrame,loadPaperTexture,composeSheet,placements,PAPER} from './frame-art.mjs';
 import {api,createCheckout} from './checkout.js';
 const $=s=>document.querySelector(s),app=$('#app'),modal=$('#modal');
 const settings = {...DEFAULTS};
@@ -36,9 +36,14 @@ function frameRegion(frame,[left,top,right,bottom]) {
 }
 
 function frameBackdrop(frame) {
-  if (!frame.src) return '<span class="studio-strip-art plain-strip" aria-hidden="true"></span>';
-  return `<img class="studio-strip-art" src="${frame.src}" alt="" width="${frame.width}" height="${frame.height}">
-    <span class="frame-mount" aria-hidden="true" style="${frameRegion(frame,frame.mount)};background:${frame.color}"></span>`;
+  const artwork = frame.src
+    ? `<img class="studio-strip-art" src="${frame.src}" alt="" width="${frame.width}" height="${frame.height}">
+        <span class="frame-mount" style="${frameRegion(frame,frame.mount)};background:${frame.color}"></span>`
+    : '<span class="studio-strip-art plain-strip"></span>';
+  const lines = frame.dividers.map(box=>
+    `<span class="frame-mount" style="${frameRegion(frame,box)};background:${frame.ink}"></span>`
+  ).join('');
+  return artwork+lines;
 }
 
 function frameOptions() {
@@ -806,13 +811,13 @@ function beginRetake(poses) {
   if (!state.demo) enableCamera(state.facing || 'user');
 }
 
-function albumJpeg(source,maxEdge,maxBytes,crop) {
-  const {x=0,y=0,w:width=source.naturalWidth || source.width,h:height=source.naturalHeight || source.height} = crop || {};
-  const scale=Math.min(1,maxEdge/Math.max(width,height));
+function downloadJpeg(file,sheet) {
+  const maxBytes=1400000;
+  if (file.size<=maxBytes) return Promise.resolve(file);
   const canvas=document.createElement('canvas');
-  canvas.width=Math.round(width*scale);
-  canvas.height=Math.round(height*scale);
-  canvas.getContext('2d').drawImage(source,x,y,width,height,0,0,canvas.width,canvas.height);
+  canvas.width=PAPER.width;
+  canvas.height=PAPER.height;
+  canvas.getContext('2d').drawImage(sheet,0,0);
   return new Promise((resolve,reject)=>{
     const encode=quality=>canvas.toBlob(blob=>{
       if (blob && blob.size<=maxBytes) resolve(blob);
@@ -825,49 +830,41 @@ function albumJpeg(source,maxEdge,maxBytes,crop) {
 
 function openAlbumDialog() {
   if (!state.file || !state.sessionId) return;
-  const poses=[...state.photos];
-  const edits=[...state.edits];
+  const file=state.file;
   const sheet=$('#result-preview');
   const sessionId=state.sessionId;
   openModal(`<div class="modal-head"><h2>Unduh foto ke HP</h2>${closeButton()}</div>
-    <p>QR membuka folder ZIP berisi ${POSE_FORMAT.count} pose dan lembar cetak. Tautan berlaku hingga 24 jam sejak pembayaran.</p>
+    <p>Pindai QR untuk mengunduh satu JPG hasil edit sesuai format cetak pilihanmu. Tautan berlaku hingga 24 jam sejak pembayaran.</p>
     <button class="primary" id="create-album">Buat QR unduhan</button>
     <div class="album-output" id="album-output" role="status"></div>`);
   bind('create-album',async event=>{
     const button=event.currentTarget;
     const output=$('#album-output');
     button.disabled=true;
-    output.textContent='Menyiapkan folder foto…';
+    output.textContent='Menyiapkan JPG…';
     try {
-      const [{default:qrCode},...blobs]=await Promise.all([
+      const [{default:qrCode},jpg]=await Promise.all([
         import('./qrcode.mjs'),
-        ...poses.map((pose,index)=>{
-          const crop = adjustedCrop(pose,POSE_FORMAT.width,POSE_FORMAT.height,edits[index]);
-          return albumJpeg(pose,1200,600000,crop);
-        }),
-        albumJpeg(sheet,1748,1400000)
+        downloadJpeg(file,sheet)
       ]);
       if(!output.isConnected || !modal.open)return;
-      const form=new FormData();
-      blobs.forEach((blob,index)=>{
-        const name=index<poses.length?'pose-'+(index+1):'lembar-cetak';
-        form.set(name,blob,name+'.jpg');
+      const response=await fetch('/api/photo/album',{
+        method:'POST',headers:{'Content-Type':'image/jpeg','X-Photo-Session':sessionId},body:jpg
       });
-      const response=await fetch('/api/photo/album',{method:'POST',headers:{'X-Photo-Session':sessionId},body:form});
       const result=await response.json();
       if(!response.ok)throw new Error(result.error);
       if(!output.isConnected || !modal.open)return;
       const url=new URL(result.url);
-      if(url.protocol!=='https:' || url.hostname!=='api.cloudinary.com')throw new Error('Tautan album belum siap.');
+      if(url.protocol!=='https:' || url.hostname!=='api.cloudinary.com')throw new Error('Tautan JPG belum siap.');
       const qr=qrCode(0,'M');
       qr.addData(url.href);
       qr.make();
       const image=document.createElement('img');
-      image.alt='Pindai untuk mengunduh folder foto';
+      image.alt='Pindai untuk mengunduh JPG';
       image.src=qr.createDataURL(5,20);
       const link=document.createElement('a');
       link.href=url.href;
-      link.textContent='Unduh folder ZIP';
+      link.textContent='Unduh JPG';
       link.rel='noreferrer';
       output.replaceChildren(image,link);
       button.hidden=true;
