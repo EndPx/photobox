@@ -1,5 +1,5 @@
-import {DEFAULTS,poseCount} from './model.mjs';
-import {FILTERS,FRAMES,loadFrame,loadPaperTexture,composeSheet,placements,PAPER} from './frame-art.mjs';
+import {DEFAULTS,POSE_FORMAT} from './model.mjs';
+import {FILTERS,FRAMES,loadFrame,loadPaperTexture,composeSheet,placements,PAPER,adjustedCrop} from './frame-art.mjs';
 import {api,createCheckout} from './checkout.js';
 const $=s=>document.querySelector(s),app=$('#app'),modal=$('#modal');
 const settings = {...DEFAULTS};
@@ -24,17 +24,30 @@ const checkout = createCheckout({
   },
   onHome:() => resetHome()
 });
-let state={screen:'home',studioView:'capture',retake:null,layout:'strip',frame:FRAMES[0].id,copies:1,filter:'original',editorTab:'frame',editPose:0,edits:[],demo:false,photos:[],stream:null,busy:false,sessionId:null,ready:false,result:null,file:null};
+let state={screen:'home',studioView:'capture',retake:null,frame:FRAMES[0].id,copies:1,filter:'original',editorTab:'frame',editPose:0,edits:[],demo:false,photos:[],stream:null,busy:false,sessionId:null,ready:false,result:null,file:null};
 let timer,run=0,toastTimer;
 const money=n=>new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(n);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function toast(text,duration=4500){$('#toast').textContent=text;$('#toast').classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('visible'),duration)}
 function bind(id,fn){const el=document.getElementById(id);if(el)el.addEventListener('click',fn)}
 function stopCamera(){run++;clearTimeout(timer);state.busy=false;if(state.stream)state.stream.getTracks().forEach(t=>t.stop());state.stream=null;state.ready=false;}
+function frameRegion(frame,[left,top,right,bottom]) {
+  return `left:${left/frame.width*100}%;top:${top/frame.height*100}%;width:${(right-left)/frame.width*100}%;height:${(bottom-top)/frame.height*100}%`;
+}
+
+function frameBackdrop(frame) {
+  if (!frame.src) return '<span class="studio-strip-art plain-strip" aria-hidden="true"></span>';
+  return `<img class="studio-strip-art" src="${frame.src}" alt="" width="${frame.width}" height="${frame.height}">
+    <span class="frame-mount" aria-hidden="true" style="${frameRegion(frame,frame.mount)};background:${frame.color}"></span>`;
+}
+
 function frameOptions() {
   return FRAMES.map(frame=>`
     <button class="frame-option ${state.frame===frame.id?'selected':''}" data-frame="${frame.id}" aria-pressed="${state.frame===frame.id}">
-      ${frame.src?`<img src="${frame.src}" alt="" width="${frame.width}" height="${frame.height}">`:'<span class="plain-frame-icon" aria-hidden="true"></span>'}
+      <span class="frame-tile" aria-hidden="true" style="aspect-ratio:${frame.width}/${frame.height}">
+        ${frameBackdrop(frame)}
+        ${frame.windows.map(box=>`<span class="frame-tile-slot" style="${frameRegion(frame,box)}"></span>`).join('')}
+      </span>
       <span>${frame.name}</span>
     </button>`).join('');
 }
@@ -145,17 +158,12 @@ function render() {
   if (state.screen === 'finish') finishScreen();
 }
 function homeFrame(frame,layer) {
-  const verticalCrop = [27,30,23];
-  const slots = frame.windows.map(([left,top,right,bottom],index)=>{
-    const width = right-left;
-    const height = bottom-top;
-    const path = frame.paths?.[index];
-    const clip = path ? 'clip-path:polygon(' + path.map(([x,y])=>
-      `${(x-left)/width*100}% ${(y-top)/height*100}%`).join(',') + ');' : '';
-    return `<img class="home-print-photo" src="/art/sample-pose-${index+1}.jpg" alt="" style="left:${left/frame.width*100}%;top:${top/frame.height*100}%;width:${width/frame.width*100}%;height:${height/frame.height*100}%;object-position:center ${verticalCrop[index]}%;${clip}">`;
-  }).join('');
+  const samples = [1,2,3,1];
+  const slots = frame.windows.map((box,index)=>
+    `<img class="home-print-photo" src="/art/sample-pose-${samples[index]}.jpg" alt="" style="${frameRegion(frame,box)}">`
+  ).join('');
   return `<div class="home-print home-print-${layer}" style="aspect-ratio:${frame.width}/${frame.height}">
-    <img class="home-print-art" src="${frame.src}" alt="" width="${frame.width}" height="${frame.height}">
+    ${frameBackdrop(frame)}
     ${slots}
   </div>`;
 }
@@ -164,7 +172,7 @@ function home() {
   app.innerHTML = `<section class="obor-home" aria-label="Photobox Simpang Samping Obor">
     <div class="home-copy">
       <h1>Photobox</h1>
-      <p class="home-subtitle">Tiga pose. Satu kenangan.</p>
+      <p class="home-subtitle">Empat pose. Satu kenangan.</p>
       <button class="primary hero-start" id="start-button">${checkout.hasActive()?'Lanjutkan sesi':'Tap to Start'}</button>
       <p class="home-price">${money(settings.price)} per sesi</p>
     </div>
@@ -181,7 +189,7 @@ async function newSession(demo) {
   stopCamera();
   checkout.hide();
   Object.assign(state,{
-    layout:'strip',frame:FRAMES[0].id,copies:1,demo,photos:[],sessionId:null,filter:'original',result:null,file:null
+    frame:FRAMES[0].id,copies:1,demo,photos:[],sessionId:null,filter:'original',result:null,file:null
   });
   if (demo) return startCapture();
   const launch = $('#start-button');
@@ -242,11 +250,9 @@ function studioStrip() {
     data-preview-copies="${copies}" style="--strip-ratio:${frame.width}/${frame.height}">
     ${positions.map((area,copy)=>`<div class="studio-strip-copy" ${copy?'aria-hidden="true"':''}
       ${editable?'':`style="left:${area.x/PAPER.width*100}%;top:${area.y/PAPER.height*100}%;width:${area.width/PAPER.width*100}%;height:${area.height/PAPER.height*100}%"`}>
-      ${frame.src?`<img class="studio-strip-art" src="${frame.src}" alt="${frame.name}">`:'<span class="studio-strip-art plain-strip" aria-hidden="true"></span>'}
-      ${frame.windows.map(([x,y,right,bottom],i)=>{
-        const width=right-x, height=bottom-y;
-        const clip=frame.paths?.[i]?.map(([px,py])=>`${(px-x)/width*100}% ${(py-y)/height*100}%`).join(',');
-        const slotStyle=`left:${x/frame.width*100}%;top:${y/frame.height*100}%;width:${width/frame.width*100}%;height:${height/frame.height*100}%;${clip?'clip-path:polygon('+clip+')':''}`;
+      ${frameBackdrop(frame)}
+      ${frame.windows.map((box,i)=>{
+        const slotStyle=frameRegion(frame,box);
         return editable
           ? `<button type="button" class="shot-thumb" data-pose-index="${i}" data-slot="${i}" aria-pressed="false" style="${slotStyle}"><span>${i+1}</span></button>`
           : `<div class="shot-thumb" data-pose-index="${i}" style="${slotStyle}"><span>${i+1}</span></div>`;
@@ -297,12 +303,13 @@ function filterTiles(source) {
 }
 
 function captureScreen() {
-  const count = poseCount(state.layout);
   $('#studio').innerHTML = `
     <div class="studio-stage">
     <div class="camera-stage" id="camera-stage">
-      ${state.demo ? '<canvas id="demo-live" width="1000" height="750"></canvas>' : `
-        <video id="camera-video" autoplay playsinline muted></video>
+      <div class="camera-viewport" style="--pose-ratio:${POSE_FORMAT.width}/${POSE_FORMAT.height};--pose-width:${POSE_FORMAT.width/POSE_FORMAT.height*100}cqh">
+        ${state.demo ? '<canvas id="demo-live" width="1000" height="750"></canvas>' : '<video id="camera-video" autoplay playsinline muted></video>'}
+      </div>
+      ${state.demo ? '' : `
         <div class="camera-idle" id="camera-idle">
           <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 16h7l4-5h10l4 5h7v23H8z"/><circle cx="24" cy="27" r="7"/></svg>
           <h2>Siap berpose?</h2>
@@ -375,8 +382,8 @@ function previewFilterOnCamera(video, token) {
   const snapshot = ()=>{
     if(token!==run || !video.isConnected || video.readyState<2 || !video.videoWidth) return;
     const canvas=document.createElement('canvas');
-    canvas.width=144;
-    canvas.height=96;
+    canvas.width=POSE_FORMAT.width*36;
+    canvas.height=POSE_FORMAT.height*36;
     const scale=Math.max(canvas.width/video.videoWidth,canvas.height/video.videoHeight);
     const width=video.videoWidth*scale, height=video.videoHeight*scale;
     const context=canvas.getContext('2d');
@@ -392,11 +399,11 @@ function previewFilterOnCamera(video, token) {
   else video.addEventListener('loadeddata',snapshot,{once:true});
 }
 
-async function enableCamera(facing='user'){if(state.busy)return;const btn=$('#enable-camera');if(btn){btn.disabled=true;btn.textContent='Membuka kamera…'}const token=++run;if(state.stream)state.stream.getTracks().forEach(t=>t.stop());state.stream=null;state.ready=false;updateCameraControls();try{if(!navigator.mediaDevices?.getUserMedia)throw new Error('unsupported');const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1920},height:{ideal:1440}}});if(token!==run||(state.screen!=='studio'||state.studioView!=='capture')){stream.getTracks().forEach(t=>t.stop());return;}state.stream=stream;facing=stream.getVideoTracks()[0]?.getSettings().facingMode||facing;state.facing=facing;const video=$('#camera-video');video.srcObject=stream;await video.play();if(token!==run)return;state.ready=true;video.classList.toggle('mirror',settings.mirror&&facing==='user');previewFilterOnCamera(video,token);$('#camera-idle').hidden=true;$('.camera-caption').hidden=false;$('.camera-caption').textContent=(facing==='user'?'Kamera depan':'Kamera belakang')+' · '+poseCount(state.layout)+' pose';updateCameraControls();}catch(error){if(token!==run)return;state.ready=false;if(state.stream)state.stream.getTracks().forEach(t=>t.stop());state.stream=null;$('#camera-idle').hidden=false;$('.camera-caption').hidden=true;$('#camera-message').textContent=error.name==='NotAllowedError'?'Akses kamera belum diizinkan. Buka pengaturan situs di Safari, izinkan kamera, lalu coba lagi.':error.name==='NotFoundError'?'Kamera tidak ditemukan. Sambungkan kamera lalu coba lagi.':'Kamera belum bisa dibuka. Coba Safari lewat HTTPS dan tutup aplikasi lain yang memakai kamera.';if(btn){btn.disabled=false;btn.textContent='Coba kamera lagi'}updateCameraControls();}}
+async function enableCamera(facing='user'){if(state.busy)return;const btn=$('#enable-camera');if(btn){btn.disabled=true;btn.textContent='Membuka kamera…'}const token=++run;if(state.stream)state.stream.getTracks().forEach(t=>t.stop());state.stream=null;state.ready=false;updateCameraControls();try{if(!navigator.mediaDevices?.getUserMedia)throw new Error('unsupported');const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1920},height:{ideal:1440}}});if(token!==run||(state.screen!=='studio'||state.studioView!=='capture')){stream.getTracks().forEach(t=>t.stop());return;}state.stream=stream;facing=stream.getVideoTracks()[0]?.getSettings().facingMode||facing;state.facing=facing;const video=$('#camera-video');video.srcObject=stream;await video.play();if(token!==run)return;state.ready=true;video.classList.toggle('mirror',settings.mirror&&facing==='user');previewFilterOnCamera(video,token);$('#camera-idle').hidden=true;$('.camera-caption').hidden=false;$('.camera-caption').textContent=(facing==='user'?'Kamera depan':'Kamera belakang')+' · '+POSE_FORMAT.count+' pose';updateCameraControls();}catch(error){if(token!==run)return;state.ready=false;if(state.stream)state.stream.getTracks().forEach(t=>t.stop());state.stream=null;$('#camera-idle').hidden=false;$('.camera-caption').hidden=true;$('#camera-message').textContent=error.name==='NotAllowedError'?'Akses kamera belum diizinkan. Buka pengaturan situs di Safari, izinkan kamera, lalu coba lagi.':error.name==='NotFoundError'?'Kamera tidak ditemukan. Sambungkan kamera lalu coba lagi.':'Kamera belum bisa dibuka. Coba Safari lewat HTTPS dan tutup aplikasi lain yang memakai kamera.';if(btn){btn.disabled=false;btn.textContent='Coba kamera lagi'}updateCameraControls();}}
 function updateCameraControls() {
   const take = $('#take-photos');
   if (!take) return;
-  const count = poseCount(state.layout);
+  const count = POSE_FORMAT.count;
   const complete = !state.retake && state.photos.length===count;
   take.disabled = !state.ready || state.busy || complete;
   $('#shutter-label').textContent = complete ? 'Semua pose sudah diambil' : state.busy ? 'Sedang mengambil foto…' : 'Mulai Foto';
@@ -414,7 +421,7 @@ async function takeSequence() {
   if (state.busy || !state.ready) return;
   state.busy=true;
   const token=run;
-  const count=poseCount(state.layout);
+  const count=POSE_FORMAT.count;
   const indices=state.retake || Array.from({length:count-state.photos.length},(_,index)=>index+state.photos.length);
   const replacement=[...state.photos];
   const seconds=state.countdown;
@@ -475,7 +482,7 @@ async function takeSequence() {
 }
 function updateThumbs(photos=state.photos) {
   const progress=$('#pose-progress');
-  if(progress)progress.textContent=photos.filter(Boolean).length+' / '+poseCount(state.layout);
+  if(progress)progress.textContent=photos.filter(Boolean).length+' / '+POSE_FORMAT.count;
   document.querySelectorAll('.shot-thumb').forEach(slot=>{
     const index=Number(slot.dataset.poseIndex);
     if(!photos[index]){
@@ -736,7 +743,7 @@ async function updateResult() {
   const preview = $('#result-preview');
   const status = $('#result-status');
   const resultButtons = document.querySelectorAll('.result-actions button');
-  const complete=state.photos.length===poseCount(state.layout) && state.photos.every(Boolean);
+  const complete=state.photos.length===POSE_FORMAT.count && state.photos.every(Boolean);
   resultButtons.forEach(button=>button.disabled=true);
   state.result = null;
   state.file = null;
@@ -799,14 +806,13 @@ function beginRetake(poses) {
   if (!state.demo) enableCamera(state.facing || 'user');
 }
 
-function albumJpeg(source,maxEdge,maxBytes) {
-  const width=source.naturalWidth || source.width;
-  const height=source.naturalHeight || source.height;
+function albumJpeg(source,maxEdge,maxBytes,crop) {
+  const {x=0,y=0,w:width=source.naturalWidth || source.width,h:height=source.naturalHeight || source.height} = crop || {};
   const scale=Math.min(1,maxEdge/Math.max(width,height));
   const canvas=document.createElement('canvas');
   canvas.width=Math.round(width*scale);
   canvas.height=Math.round(height*scale);
-  canvas.getContext('2d').drawImage(source,0,0,canvas.width,canvas.height);
+  canvas.getContext('2d').drawImage(source,x,y,width,height,0,0,canvas.width,canvas.height);
   return new Promise((resolve,reject)=>{
     const encode=quality=>canvas.toBlob(blob=>{
       if (blob && blob.size<=maxBytes) resolve(blob);
@@ -820,10 +826,11 @@ function albumJpeg(source,maxEdge,maxBytes) {
 function openAlbumDialog() {
   if (!state.file || !state.sessionId) return;
   const poses=[...state.photos];
+  const edits=[...state.edits];
   const sheet=$('#result-preview');
   const sessionId=state.sessionId;
   openModal(`<div class="modal-head"><h2>Unduh foto ke HP</h2>${closeButton()}</div>
-    <p>QR membuka folder ZIP berisi tiga pose dan lembar cetak. Tautan berlaku hingga 24 jam sejak pembayaran.</p>
+    <p>QR membuka folder ZIP berisi ${POSE_FORMAT.count} pose dan lembar cetak. Tautan berlaku hingga 24 jam sejak pembayaran.</p>
     <button class="primary" id="create-album">Buat QR unduhan</button>
     <div class="album-output" id="album-output" role="status"></div>`);
   bind('create-album',async event=>{
@@ -834,13 +841,16 @@ function openAlbumDialog() {
     try {
       const [{default:qrCode},...blobs]=await Promise.all([
         import('./qrcode.mjs'),
-        ...poses.map(pose=>albumJpeg(pose,1080,800000)),
+        ...poses.map((pose,index)=>{
+          const crop = adjustedCrop(pose,POSE_FORMAT.width,POSE_FORMAT.height,edits[index]);
+          return albumJpeg(pose,1200,600000,crop);
+        }),
         albumJpeg(sheet,1748,1400000)
       ]);
       if(!output.isConnected || !modal.open)return;
       const form=new FormData();
       blobs.forEach((blob,index)=>{
-        const name=index<3?'pose-'+(index+1):'lembar-cetak';
+        const name=index<poses.length?'pose-'+(index+1):'lembar-cetak';
         form.set(name,blob,name+'.jpg');
       });
       const response=await fetch('/api/photo/album',{method:'POST',headers:{'X-Photo-Session':sessionId},body:form});
@@ -902,7 +912,7 @@ function help() {
     ? 'Untuk mode uji, pindai QRIS menggunakan simulator resmi Midtrans Sandbox.'
     : 'Buka QRIS dan ikuti petunjuk pembayaran yang tampil.';
   openModal(`<div class="modal-head"><h2>Cara pakai Photobox</h2>${closeButton()}</div>
-    <ol class="help-list"><li>Ketuk layar untuk mulai. Kalau punya kode promo dari kasir, masukkan sebelum membuka QRIS.</li><li>${paymentHint}</li><li>Aktifkan kamera dan tekan Mulai Foto untuk hitung mundur. Ada 3 pose.</li><li>Ambil ulang jika perlu, pilih frame, lalu cetak atau unduh lewat QR.</li></ol>
+    <ol class="help-list"><li>Ketuk layar untuk mulai. Kalau punya kode promo dari kasir, masukkan sebelum membuka QRIS.</li><li>${paymentHint}</li><li>Aktifkan kamera dan tekan Mulai Foto untuk hitung mundur. Ada ${POSE_FORMAT.count} pose.</li><li>Ambil ulang jika perlu, pilih frame, lalu cetak atau unduh lewat QR.</li></ol>
     <p>Hasil foto dibuat di perangkat ini. Simpan sebelum sesi ditutup.</p>
     <button class="primary" id="help-done">Siap</button>`);
   bind('help-done',()=>modal.close());

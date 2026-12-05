@@ -26,7 +26,8 @@ async function boundedBody(request, limit) {
   return bytes;
 }
 
-const ALBUM_FILES = {'pose-1':800000,'pose-2':800000,'pose-3':800000,'lembar-cetak':1400000};
+const ALBUM_POSES = ['pose-1','pose-2','pose-3','pose-4'];
+const ALBUM_SHEET = 'lembar-cetak';
 
 async function photoAlbum(request, env) {
   if (request.headers.get('Origin') !== new URL(request.url).origin) throw new Problem(403,'Permintaan harus berasal dari PhotoBox.');
@@ -44,15 +45,18 @@ async function photoAlbum(request, env) {
   let form;
   try { form = await new Response(raw,{headers:{'Content-Type':type}}).formData(); }
   catch { throw new Problem(400,'Format album tidak valid.'); }
-  const names = Object.keys(ALBUM_FILES);
-  if ([...form.keys()].length !== names.length) throw new Problem(400,'Sertakan tiga pose dan satu lembar cetak.');
+  const poseTotal = [...form.keys()].length - 1;
+  // An older kiosk tab can still finish a three-pose session after deployment.
+  if (poseTotal !== 3 && poseTotal !== 4) throw new Problem(400,'Sertakan semua pose dan satu lembar cetak.');
+  const names = [...ALBUM_POSES.slice(0,poseTotal),ALBUM_SHEET];
+  if (names.some(name=>form.getAll(name).length!==1)) throw new Problem(400,'Sertakan semua pose dan satu lembar cetak.');
+  const poseLimit = poseTotal === 4 ? 600000 : 800000;
   const files = {};
   const fingerprints = [];
   for (const name of names) {
-    const values = form.getAll(name);
-    const file = values[0];
-    if (values.length !== 1 || typeof file === 'string' || file.type !== 'image/jpeg') throw new Problem(415,'Semua file harus berupa JPG.');
-    if (file.size > ALBUM_FILES[name]) throw new Problem(413,'File album terlalu besar untuk QR. Hasil masih bisa dicetak.');
+    const file = form.get(name);
+    if (typeof file === 'string' || file.type !== 'image/jpeg') throw new Problem(415,'Semua file harus berupa JPG.');
+    if (file.size > (name===ALBUM_SHEET ? 1400000 : poseLimit)) throw new Problem(413,'File album terlalu besar untuk QR. Hasil masih bisa dicetak.');
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (bytes[0]!==255 || bytes[1]!==216 || bytes[2]!==255 || bytes.at(-2)!==255 || bytes.at(-1)!==217) throw new Problem(415,'File JPG tidak valid.');
     files[name]=file;

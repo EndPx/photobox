@@ -96,10 +96,13 @@ test('admin sessions, reusable vouchers, settlement, reporting, and photo albums
   assert.equal((await call('order/complete',{id})).payload.status,'completed');
   assert.equal((await call('quote',{code:voucher.code})).status,200);
 
-  const album = (session,marker=224,requestOrigin=origin,missing=false) => {
+  const album = (session,marker=224,requestOrigin=origin,variant='current') => {
     const photoBytes = Uint8Array.of(255,216,255,marker,255,217);
     const form = new FormData();
-    for (const name of ['pose-1','pose-2','pose-3','lembar-cetak'].slice(0,missing?3:4)) {
+    const names = ['pose-1','pose-2','pose-3'];
+    if (variant!=='legacy') names.push('pose-4');
+    if (variant!=='missing') names.push('lembar-cetak');
+    for (const name of names) {
       form.set(name,new Blob([photoBytes],{type:'image/jpeg'}),name+'.jpg');
     }
     return worker.fetch(new Request(origin+'/api/photo/album',{
@@ -109,7 +112,7 @@ test('admin sessions, reusable vouchers, settlement, reporting, and photo albums
   assert.equal((await album(newId())).status,403);
   assert.equal((await album(trialId)).status,403);
   assert.equal((await album(id,224,'https://other.test')).status,403);
-  assert.equal((await album(id,224,origin,true)).status,400);
+  assert.equal((await album(id,224,origin,'missing')).status,400);
   const [first,second] = await Promise.all([album(id),album(id)]);
   const published = [first,second].find(response=>response.status===200);
   assert(published);
@@ -119,12 +122,13 @@ test('admin sessions, reusable vouchers, settlement, reporting, and photo albums
   assert(!url.includes(id));
   assert.equal((await album(id)).status,200);
   assert.equal(uploads.length,1);
-  assert.deepEqual(uploads[0].names,['pose-1','pose-2','pose-3','lembar-cetak']);
+  assert.deepEqual(uploads[0].names,['pose-1','pose-2','pose-3','pose-4','lembar-cetak']);
   failUpload = true;
   assert.equal((await album(id,225)).status,502);
   failUpload = false;
   assert.equal((await album(id,225)).status,200);
-  assert.equal((await album(id,226)).status,200);
+  assert.equal((await album(id,226,origin,'legacy')).status,200);
+  assert.deepEqual(uploads.at(-1).names,['pose-1','pose-2','pose-3','lembar-cetak']);
   assert.equal((await album(id,227)).status,409);
   const saved=await database.prepare("SELECT COUNT(*) AS count FROM photo_albums WHERE order_id=? AND status='ready'").bind(id).first('count');
   assert.equal(saved,3);

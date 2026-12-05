@@ -1,4 +1,4 @@
-import {cropRect} from './model.mjs';
+import {cropRect,POSE_FORMAT} from './model.mjs';
 
 export const FILTERS = {
   original: {label:'Original',css:'none',r:[1,0,0,0],g:[0,1,0,0],b:[0,0,1,0]},
@@ -21,29 +21,33 @@ export function adjustedCrop(photo, width, height, edit) {
 
 export const PAPER = {width:1181,height:1748};
 
+const portraitFrame = ({mount,...frame}) => {
+  const gap = 18;
+  const [left,top,right,bottom] = mount;
+  const {count,width,height} = POSE_FORMAT;
+  const unit = Math.floor(Math.min(
+    (right-left-3*gap)/(2*width),
+    (bottom-top-3*gap)/(2*height)
+  ));
+  const photoWidth = width*unit;
+  const photoHeight = height*unit;
+  const startX = Math.round((left+right-2*photoWidth-gap)/2);
+  const startY = Math.round((top+bottom-2*photoHeight-gap)/2);
+  const windows = Array.from({length:count},(_,index)=>{
+    const x = startX+(index%2)*(photoWidth+gap);
+    const y = startY+Math.floor(index/2)*(photoHeight+gap);
+    return [x,y,x+photoWidth,y+photoHeight];
+  });
+  const src = frame.color ? '/art/'+frame.id+'.webp' : null;
+  return {width:941,...frame,mount,windows,src};
+};
+
 export const FRAMES = [
-  {
-    id:'special-day',name:'Special Day',height:1671,
-    windows:[[114,359,642,654],[114,679,642,974],[114,998,642,1324]]
-  },
-  {
-    id:'momen-kita',name:'Momen Kita',height:1672,
-    windows:[[127,269,754,606],[127,664,754,1000],[127,1058,754,1394]],
-    paths:[
-      [[179,269],[754,269],[754,606],[127,606],[127,286]],
-      [[127,664],[754,664],[754,1000],[145,1000],[160,974],[163,966],[160,960],[153,957],[127,963]],
-      [[127,1058],[754,1058],[754,1378],[746,1363],[648,1394],[127,1394]]
-    ]
-  },
-  {
-    id:'obor-after-dark',name:'Obor After Dark',height:1671,
-    windows:[[195,261,744,614],[195,647,744,1000],[195,1033,744,1386]]
-  }
-].map(frame=>({...frame,width:941,src:'/art/'+frame.id+'.webp'}));
-FRAMES.push({
-  id:'plain',name:'Tanpa frame',width:941,height:1671,
-  windows:[[32,32,909,549],[32,577,909,1094],[32,1122,909,1639]]
-});
+  {id:'special-day',name:'Special Day',height:1671,mount:[106,351,650,1332],color:'#f4dfc7'},
+  {id:'momen-kita',name:'Momen Kita',height:1672,mount:[120,260,761,1402],color:'#671d22'},
+  {id:'obor-after-dark',name:'Obor After Dark',height:1671,mount:[190,253,751,1394],color:'#2c1017'},
+  {id:'plain',name:'Tanpa frame',height:1671,mount:[26,26,915,1645]}
+].map(portraitFrame);
 
 export function placements(frame, copies) {
   const pageMargin = 18;
@@ -87,27 +91,23 @@ export function composeSheet(frame, artwork, photos, {copies, filter, demo, pape
   art.width = frame.width;
   art.height = frame.height;
   const front = art.getContext('2d');
-  if (artwork) front.drawImage(artwork,0,0);
-  else {
+  if (artwork) {
+    front.drawImage(artwork,0,0);
+    const [left,top,right,bottom] = frame.mount;
+    front.fillStyle=frame.color;
+    front.fillRect(left,top,right-left,bottom-top);
+  } else {
     front.fillStyle='#ffffff';
     front.fillRect(0,0,art.width,art.height);
   }
   frame.windows.forEach(([left,top,right,bottom],i)=>{
     const photo = photos[i];
-    if (!photo) return;
     const w = right-left, h = bottom-top;
-    const crop = adjustedCrop(photo,w,h,edits?.[i]);
-    front.save();
-    front.beginPath();
-    if (frame.paths) {
-      frame.paths[i].forEach(([x,y],point)=>point ? front.lineTo(x,y) : front.moveTo(x,y));
-      front.closePath();
-    } else {
-      front.rect(left,top,w,h);
+    if (photo) drawPhoto(front,photo,adjustedCrop(photo,w,h,edits?.[i]),left,top,w,h,filter);
+    else {
+      front.fillStyle='#f3ddca';
+      front.fillRect(left,top,w,h);
     }
-    front.clip();
-    drawPhoto(front,photo,crop,left,top,w,h,filter);
-    front.restore();
   });
 
   const sheet = document.createElement('canvas');

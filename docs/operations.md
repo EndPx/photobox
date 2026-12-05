@@ -4,7 +4,7 @@
 
 1. Open the protected Preview in Safari on the booth iPad. Sign in with the operator's Vercel account, then use Add to Home Screen with Open as Web App. Open the PhotoBox icon and check the connection before a shift. [Apple iPad web-app guide](https://support.apple.com/en-ca/guide/ipad/ipad8f1f7a29/ipados)
 2. Hold the iPad in portrait. Complete one guest flow and confirm that the Start, QRIS, camera, editor, and finish controls fit the available screen. Scan the QR from a separate phone and open the ZIP.
-3. Allow the front camera, take three poses, try a retake, then export both print formats. Confirm that the images and filters persist across editor tabs.
+3. Allow the front camera, take four portrait poses, try a retake, then export both print formats. Confirm that the images and filters persist across editor tabs.
 4. Connect the target iPad and AirPrint printer to the booth network. Print a 100 × 148 mm sheet from the editor and check the paper edges, face crops, orientation, and cut gap. Set the paper size and borderless option on the actual printer when supported. [Apple AirPrint guide](https://support.apple.com/en-gb/109349)
 
 ## Delivery and recovery
@@ -17,7 +17,7 @@
 | Camera pauses when the app goes to the background | Reopen PhotoBox, choose **Aktifkan kamera**, and continue the remaining poses. |
 | QRIS is canceled or expired | Start another QRIS after the kiosk reports the terminal status. The camera stays locked for that order. |
 | Printer is unavailable | Use **QR unduhan** to download the album and its print-ready sheet. |
-| Customer wants all files | Use **QR unduhan** after editing. The ZIP contains three poses and the JPG print sheet. Confirm it opens on a separate phone. |
+| Customer wants all files | Use **QR unduhan** after editing. The ZIP contains four portrait poses and the JPG print sheet. Confirm it opens on a separate phone. |
 | Cloudinary is unavailable | Use **Cetak foto**. The studio can retry a failed album with the same files. |
 
 ## Preview and production

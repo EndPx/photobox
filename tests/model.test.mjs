@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {FRAMES,PAPER,placements} from '../dist/client/frame-art.mjs';
 import {slots,cropRect,cleanSettings,poseCount,csvCell,revenue} from '../packages/browser/model.mjs';
 
 test('both print layouts fit a 300 dpi postcard without overlapping photos',()=>{
@@ -38,4 +39,26 @@ test('revenue includes confirmed payments even if photos are incomplete, for the
 test('CSV cells preserve quotes and prevent formula interpretation',()=>{
   assert.equal(csvCell('a,"b"'),'"a,""b"""');assert.equal(csvCell('=1+1'),'"\'=1+1"');
   assert.equal(csvCell(35000),'"35000"');
+});
+
+test('all kiosk frames fit four portrait poses on both print formats',()=>{
+  for (const frame of FRAMES) {
+    assert.equal(frame.windows.length,4);
+    const [mountLeft,mountTop,mountRight,mountBottom] = frame.mount;
+    for (const [index,[left,top,right,bottom]] of frame.windows.entries()) {
+      assert.equal((right-left)/(bottom-top),3/4);
+      assert(left>=mountLeft && top>=mountTop && right<=mountRight && bottom<=mountBottom);
+      for (const [otherLeft,otherTop,otherRight,otherBottom] of frame.windows.slice(index+1)) {
+        assert(right<=otherLeft || bottom<=otherTop || left>=otherRight || top>=otherBottom);
+      }
+    }
+    for (const copies of [1,2]) {
+      const areas = placements(frame,copies);
+      assert.equal(areas.length,copies);
+      for (const {x,y,width,height} of areas) {
+        assert(x>=0 && y>=0 && x+width<=PAPER.width && y+height<=PAPER.height);
+      }
+      if (copies===2) assert(areas[0].x+areas[0].width<areas[1].x);
+    }
+  }
 });
