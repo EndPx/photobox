@@ -41,17 +41,21 @@ test('CSV cells preserve quotes and prevent formula interpretation',()=>{
   assert.equal(csvCell(35000),'"35000"');
 });
 
-test('all kiosk frames fit a divided 2 by 2 grid of portrait poses on both print formats',()=>{
+test('portrait photos fill the frame opening in both print formats',()=>{
   for (const frame of FRAMES) {
     assert.equal(frame.windows.length,4);
     const [mountLeft,mountTop,mountRight,mountBottom] = frame.mount;
     for (const [index,[left,top,right,bottom]] of frame.windows.entries()) {
-      assert.equal((right-left)/(bottom-top),3/4);
+      assert(bottom-top>right-left);
+      assert.equal((right-left)/(bottom-top),frame.photoRatio);
       assert(left>=mountLeft && top>=mountTop && right<=mountRight && bottom<=mountBottom);
       assert.equal(left,frame.windows[index%2][0]);
       assert.equal(top,frame.windows[index<2?0:2][1]);
     }
-    const [topLeft,topRight,bottomLeft] = frame.windows;
+    const [topLeft,topRight,bottomLeft,bottomRight] = frame.windows;
+    for (const margin of [topLeft[0]-mountLeft,topLeft[1]-mountTop,mountRight-bottomRight[2],mountBottom-bottomRight[3]]) {
+      assert(margin>=0 && margin<=13);
+    }
     const [vertical,horizontal] = frame.dividers;
     assert(vertical[0]>topLeft[2] && vertical[2]<topRight[0]);
     assert(horizontal[1]>topLeft[3] && horizontal[3]<bottomLeft[1]);

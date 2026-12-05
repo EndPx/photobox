@@ -1,4 +1,4 @@
-import {cropRect,POSE_FORMAT} from './model.mjs';
+import {cropRect,POSE_COUNT} from './model.mjs';
 
 export const FILTERS = {
   original: {label:'Original',css:'none',r:[1,0,0,0],g:[0,1,0,0],b:[0,0,1,0]},
@@ -22,20 +22,16 @@ export function adjustedCrop(photo, width, height, edit) {
 export const PAPER = {width:1181,height:1748};
 
 const portraitFrame = ({mount,...frame}) => {
-  const gap = 24;
+  const inset = 12;
+  const gap = 18;
   const [left,top,right,bottom] = mount;
-  const {count,width,height} = POSE_FORMAT;
-  const unit = Math.floor(Math.min(
-    (right-left-3*gap)/(2*width),
-    (bottom-top-3*gap)/(2*height)
-  ));
-  const photoWidth = width*unit;
-  const photoHeight = height*unit;
+  const photoWidth = Math.floor((right-left-2*inset-gap)/2);
+  const photoHeight = Math.floor((bottom-top-2*inset-gap)/2);
   const gridWidth = 2*photoWidth+gap;
   const gridHeight = 2*photoHeight+gap;
   const startX = Math.round((left+right-gridWidth)/2);
   const startY = Math.round((top+bottom-gridHeight)/2);
-  const windows = Array.from({length:count},(_,index)=>{
+  const windows = Array.from({length:POSE_COUNT},(_,index)=>{
     const x = startX+(index%2)*(photoWidth+gap);
     const y = startY+Math.floor(index/2)*(photoHeight+gap);
     return [x,y,x+photoWidth,y+photoHeight];
@@ -47,7 +43,7 @@ const portraitFrame = ({mount,...frame}) => {
     [startX,midY-2,startX+gridWidth,midY+2]
   ];
   const src = frame.color ? '/art/'+frame.id+'.webp' : null;
-  return {width:941,...frame,mount,windows,dividers,src};
+  return {width:941,...frame,mount,windows,dividers,src,photoRatio:photoWidth/photoHeight};
 };
 
 export const FRAMES = [

@@ -1,4 +1,4 @@
-import {POSE_FORMAT} from './model.mjs';
+import {POSE_COUNT} from './model.mjs';
 
 export async function api(path, data) {
   const response = await fetch('/api/' + path, data === undefined ? {} : {
@@ -161,7 +161,7 @@ export function createCheckout({root,dialog,onPaid,onHome}) {
         <h1>Bayar di sini, kakak!</h1>
         ${sandbox ? '<p class="demo-badge">MODE UJI MIDTRANS · tanpa pembayaran asli</p>' : ''}
         <div class="checkout-receipt">
-          <div><span>Sesi foto · ${POSE_FORMAT.count} pose</span><strong>${amount(price)}</strong></div>
+          <div><span>Sesi foto · ${POSE_COUNT} pose</span><strong>${amount(price)}</strong></div>
           <div><span>Potongan promo</span><strong>${discount ? '−' + amount(discount) : '—'}</strong></div>
           <div class="checkout-total"><span>Total</span><strong>${amount(total)}</strong></div>
         </div>

@@ -1,4 +1,4 @@
-export const POSE_FORMAT = {count:4,width:3,height:4};
+export const POSE_COUNT = 4;
 export const DEFAULTS={brand:'Simpang Samping Obor',price:35000,countdown:3,mirror:true};
 export function cleanSettings(value){return {brand:typeof value?.brand==='string'&&value.brand.trim()?value.brand.trim().slice(0,30):DEFAULTS.brand,price:Number.isFinite(Number(value?.price))&&Number(value?.price)>=0&&Number(value?.price)<=10000000?Math.round(Number(value.price)):DEFAULTS.price,countdown:[3,5,8].includes(Number(value?.countdown))?Number(value.countdown):3,mirror:typeof value?.mirror==='boolean'?value.mirror:true};}
 export function poseCount(layout){return layout==='grid'?4:3;}
