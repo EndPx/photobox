@@ -26,16 +26,16 @@ const portraitFrame = ({mount,...frame}) => {
   const [left,top,right,bottom] = mount;
   const {count,width,height} = POSE_FORMAT;
   const unit = Math.floor(Math.min(
-    (right-left-3*gap)/(2*width),
-    (bottom-top-3*gap)/(2*height)
+    (right-left-2*gap)/width,
+    (bottom-top-(count+1)*gap)/(count*height)
   ));
   const photoWidth = width*unit;
   const photoHeight = height*unit;
-  const startX = Math.round((left+right-2*photoWidth-gap)/2);
-  const startY = Math.round((top+bottom-2*photoHeight-gap)/2);
+  const x = Math.round((left+right-photoWidth)/2);
+  const stripHeight = count*photoHeight+(count-1)*gap;
+  const startY = Math.round((top+bottom-stripHeight)/2);
   const windows = Array.from({length:count},(_,index)=>{
-    const x = startX+(index%2)*(photoWidth+gap);
-    const y = startY+Math.floor(index/2)*(photoHeight+gap);
+    const y = startY+index*(photoHeight+gap);
     return [x,y,x+photoWidth,y+photoHeight];
   });
   const src = frame.color ? '/art/'+frame.id+'.webp' : null;
