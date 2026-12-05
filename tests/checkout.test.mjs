@@ -4,15 +4,22 @@ import {randomBytes} from 'node:crypto';
 import {previewDatabase,previewMidtrans} from '../scripts/preview-db.mjs';
 import worker from '../dist/server/index.js';
 
-test('admin sessions, reusable vouchers, settlement, reporting, and photo albums', async context=>{
+test('admin sessions, reusable vouchers, settlement, reporting, and parallel photo downloads', {timeout:10000}, async context=>{
   const database = previewDatabase();
   const midtrans = previewMidtrans();
   context.mock.method(globalThis,'fetch',midtrans.fetch);
   const uploads = [];
   let failUpload = false;
+  const uploadStarted = Promise.withResolvers();
+  const finishUpload = Promise.withResolvers();
   const albumAdapter = {
     async upload(publicId,file) {
-      uploads.push({publicId,bytes:new Uint8Array(await file.arrayBuffer())});
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      uploads.push({publicId,bytes});
+      if (bytes[3]===227) {
+        uploadStarted.resolve();
+        await finishUpload.promise;
+      }
       if (failUpload) throw Error('Fixture upload failure');
     },
     download(publicId,until) { return 'https://api.cloudinary.com/test/download?format=jpg&public_id='+publicId+'&expiry='+until; }
@@ -129,9 +136,28 @@ test('admin sessions, reusable vouchers, settlement, reporting, and photo albums
   assert.equal((await album(id,225)).status,200);
   assert.equal((await album(id,226,origin,'legacy')).status,200);
   assert.deepEqual(uploads.at(-1).bytes,Uint8Array.of(255,216,255,226,255,217));
-  assert.equal((await album(id,227)).status,409);
+  for (const slot of [1,2,3]) {
+    await database.prepare(`INSERT INTO photo_albums (album_key,order_id,slot,status,updated_at)
+      VALUES (?,?,?,'ready',?)`).bind('legacy-'+slot,id,slot,Date.now()).run();
+  }
+  const slowRequest = album(id,227);
+  await uploadStarted.promise;
+  try {
+    assert.equal((await album(id,227)).status,409);
+    const another = await album(id,228);
+    assert.equal(another.status,200);
+    const previous = await album(id);
+    assert.equal(previous.status,200);
+    assert.equal((await previous.json()).url,url);
+  } finally {
+    finishUpload.resolve();
+  }
+  const finished = await slowRequest;
+  assert.equal(finished.status,200);
+  assert.notEqual((await finished.json()).url,url);
+  assert.equal(uploads.filter(upload=>upload.bytes[3]===227).length,1);
   const saved=await database.prepare("SELECT COUNT(*) AS count FROM photo_albums WHERE order_id=? AND status='ready'").bind(id).first('count');
-  assert.equal(saved,3);
+  assert.equal(saved,8);
   env.PHOTO_ALBUMS = null;
   assert.equal((await album(id)).status,503);
   assert.equal((await call('shop')).payload.photoAlbum,false);

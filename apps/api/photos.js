@@ -61,25 +61,26 @@ async function photoAlbum(request, env) {
   const key = await hash(JSON.stringify([id,'print-jpg',fingerprint]));
   const publicId = 'photobox/'+order.mode+'/'+key+'/photobox';
   const ready = ()=>json({url:env.PHOTO_ALBUMS.download(publicId,expiresAt),expiresAt});
-  let claimed = await env.DB.prepare(`WITH slots(slot) AS (VALUES (1),(2),(3))
-    INSERT INTO photo_albums (album_key,order_id,slot,status,updated_at)
-    SELECT ?,?,slots.slot,'uploading',? FROM slots
-    WHERE NOT EXISTS (SELECT 1 FROM photo_albums WHERE order_id=? AND slot=slots.slot)
-    ORDER BY slots.slot LIMIT 1 ON CONFLICT DO NOTHING`).bind(key,id,now,id).run();
+  const claimedAt = Date.now();
+  const claimed = await env.DB.prepare(`INSERT INTO photo_albums (album_key,order_id,status,updated_at)
+    VALUES (?,?,'uploading',?)
+    ON CONFLICT (album_key) DO UPDATE
+    SET status='uploading',updated_at=excluded.updated_at,attempts=photo_albums.attempts+1
+    WHERE photo_albums.attempts<3 AND (
+      photo_albums.status='failed' OR (photo_albums.status='uploading' AND photo_albums.updated_at<=?)
+    )`).bind(key,id,claimedAt,claimedAt-60000).run();
   if (!claimed.meta.changes) {
     const existing = await env.DB.prepare('SELECT status FROM photo_albums WHERE album_key=? AND order_id=?').bind(key,id).first();
-    if (!existing) throw new Problem(409,'Slot unduhan sesi ini sudah penuh atau sedang dipakai. Coba lagi atau pilih Cetak foto.');
-    if (existing.status === 'ready') return ready();
-    claimed = await env.DB.prepare(`UPDATE photo_albums SET status='uploading',updated_at=?,attempts=attempts+1
-      WHERE album_key=? AND attempts<3 AND (status='failed' OR (status='uploading' AND updated_at<=?))`).bind(now,key,now-60000).run();
-    if (!claimed.meta.changes) throw new Problem(409,'JPG sedang disiapkan atau batas percobaan tercapai. Hasil masih bisa dicetak.');
+    if (existing?.status === 'ready') return ready();
+    if (existing?.status === 'failed') throw new Problem(409,'Batas percobaan untuk JPG ini tercapai. Ubah hasil edit atau pilih Cetak foto.');
+    throw new Problem(409,'JPG yang sama sedang disiapkan. Coba lagi sebentar.');
   }
 
   try { await env.PHOTO_ALBUMS.upload(publicId,new Blob([bytes],{type:'image/jpeg'})); }
   catch {
-    await env.DB.prepare("UPDATE photo_albums SET status='failed',updated_at=? WHERE album_key=?").bind(Date.now(),key).run();
+    await env.DB.prepare("UPDATE photo_albums SET status='failed',updated_at=? WHERE album_key=? AND updated_at=? AND status='uploading'").bind(Date.now(),key,claimedAt).run();
     throw new Problem(502,'JPG belum berhasil disiapkan. Coba lagi atau pilih Cetak foto.');
   }
-  await env.DB.prepare("UPDATE photo_albums SET status='ready',updated_at=? WHERE album_key=?").bind(Date.now(),key).run();
+  await env.DB.prepare("UPDATE photo_albums SET status='ready',updated_at=? WHERE album_key=? AND updated_at=? AND status='uploading'").bind(Date.now(),key,claimedAt).run();
   return ready();
 }
