@@ -965,7 +965,7 @@ function confirmPrint(printButton) {
   if (!state.result) return;
   const standalone=navigator.standalone===true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
   const description=standalone
-    ? 'Pilih Cetak di menu Bagikan, lalu pilih printer Canon. Hasil tetap terbuka saat kamu kembali.'
+    ? 'Pilih Cetak di menu Bagikan, lalu pilih printer Canon. Setelah diteruskan, PhotoBox kembali ke layar awal.'
     : 'Simpan lewat QR sekarang jika diperlukan. Setelah dialog cetak ditutup, sesi berakhir dan PhotoBox kembali ke layar awal.';
   openModal(`<div class="modal-head"><h2>Cetak foto sekarang?</h2>${closeButton()}</div>
     <p>${description}</p>
@@ -981,8 +981,10 @@ function confirmPrint(printButton) {
     if (standalone) {
       try {
         const data=printShareData(state.result);
-        if (navigator.canShare?.(data)) await navigator.share(data);
-        else printFallback();
+        if (navigator.canShare?.(data)) {
+          await navigator.share(data);
+          await finishPrintSession(printButton);
+        } else printFallback();
       } catch (error) {
         if (error.name!=='AbortError' && printButton.isConnected && !modal.open) printFallback();
       } finally {
@@ -1005,18 +1007,9 @@ function confirmPrint(printButton) {
       printButton.disabled=false;
       if (!modal.open) printFallback();
     }
-    async function afterPrint() {
+    function afterPrint() {
       cleanup();
-      if (!printButton.isConnected) return;
-      try {
-        if (state.sessionId) await checkout.complete();
-        if (printButton.isConnected) resetHome();
-      } catch (error) {
-        if (printButton.isConnected) {
-          printButton.disabled=false;
-          toast(error.message);
-        }
-      }
+      finishPrintSession(printButton);
     }
     window.addEventListener('beforeprint',printOpened,{once:true});
     window.addEventListener('afterprint',afterPrint,{once:true});
@@ -1024,6 +1017,19 @@ function confirmPrint(printButton) {
     try { window.print(); }
     catch { unavailable(); }
   });
+}
+
+async function finishPrintSession(printButton) {
+  if (!printButton.isConnected) return;
+  try {
+    if (state.sessionId) await checkout.complete();
+    if (printButton.isConnected) resetHome();
+  } catch (error) {
+    if (printButton.isConnected) {
+      printButton.disabled=false;
+      toast(error.message);
+    }
+  }
 }
 
 function printShareData(jpeg) {
