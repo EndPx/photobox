@@ -39,7 +39,7 @@ Fill in `ADMIN_USERNAME` and a unique `ADMIN_PASSWORD` of at least 16 characters
 | Guest | Operator |
 | --- | --- |
 | A session costs Rp35,000. An active voucher reduces it to Rp30,000. | Enter a custom code of 3–12 letters or digits. Keep up to five active, reusable Rp5,000 vouchers. Disable a code before issuing a replacement if all slots are filled. |
-| After QRIS confirmation, take two to four portrait poses depending on the frame on the iPad and edit them in the same studio. Retake a single pose or the full set. | Review confirmed transaction counts within the active Midtrans environment by day, calendar week, month, or all time. Sandbox totals are labeled as test values. Reporting uses Tabalong time (WITA). |
+| After QRIS confirmation, take two to four portrait poses depending on the frame on the iPad and edit them in the same studio. Switch between frame sizes after taking photos. Smaller frames use the first poses and retain the extras. Larger frames let guests capture any missing poses. | Review confirmed transaction counts within the active Midtrans environment by day, calendar week, month, or all time. Sandbox totals are labeled as test values. Reporting uses Tabalong time (WITA). |
 | Pick a frame, apply one of eight filters, adjust color and exposure across the sheet, or crop and zoom per pose. Print one large frame or two smaller copies on a 100 × 148 mm sheet. | Review the payment environment and configure countdown timing. Hosted payment mode follows the Vercel environment. |
 | Scan a QR to download one print-ready JPG of the edited result. | See recent sessions and refresh a pending Midtrans status. |
 

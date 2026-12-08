@@ -62,19 +62,19 @@ export const FRAMES = [
 
 const templates = [
   ['tanjung-news','Tanjung News',[[688,284,1132,840],[72,884,512,1440]]],
-  ['cat-newspaper','Cat Newspaper',[[456,396,828,880],[112,928,520,1432],[664,968,1060,1468]]],
-  ['mono-music-scrapbook','Mono Music Scrapbook',[[108,332,528,920],[672,184,1088,800],[408,968,784,1520]]],
+  ['cat-newspaper','Cat Newspaper',[[456,396,828,880],[112,928,520,1432],[664,968,1060,1468]],[[643,638,362,478,-3.6],[316,1179,361,478,-8.4],[863,1219,361,478,7]]],
+  ['mono-music-scrapbook','Mono Music Scrapbook',[[108,332,528,920],[672,184,1088,800],[408,968,784,1520]],[[318,627,364,560,-8.6],[881,491,399,613,3.6],[597,1245,362,551,-3.6]]],
   ['scrapbook-maroon','Scrapbook Maroon',[[228,296,564,840],[640,296,976,840],[228,896,564,1440],[640,896,976,1440]]],
-  ['analog-scrapbook','Analog Scrapbook',[[164,292,508,800],[672,200,1032,712],[164,888,528,1404],[684,808,1056,1328]]],
+  ['analog-scrapbook','Analog Scrapbook',[[164,292,508,800],[672,200,1032,712],[164,888,528,1404],[684,808,1056,1328]],[[336,546,321,500,5.5],[852,457,321,500,-7.1],[345,1148,321,499,-7.5],[870,1067,321,500,8.4]]],
   ['love-letter','Love Letter',[[168,348,556,832],[644,348,1032,832],[168,888,556,1372],[644,888,1032,1372]]],
-  ['happy-christmas','Happy Christmas',[[564,260,1032,868],[152,852,624,1468]]]
+  ['happy-christmas','Happy Christmas',[[564,260,1032,868],[152,852,624,1468]],[[798,564,396,571,10],[388,1159,396,571,-11]]]
 ];
-for (const [id,name,openings] of templates) {
+for (const [id,name,openings,oriented] of templates) {
   // Overscan beneath the transparent edge so the original frame masks each photo.
   const windows = openings.map(([l,t,r,b])=>[l-12,t-12,r+12,b+12]);
   const [l,t,r,b] = openings.reduce((n,box)=>box[2]-box[0]<n[2]-n[0]?box:n);
-  FRAMES.push({id,name,width:1200,height:1800,windows,dividers:[],overlay:true,
-    photoRatio:(r-l+24)/(b-t+24),src:'/art/'+id+'.webp'});
+  FRAMES.push({id,name,width:1200,height:1800,windows,oriented,dividers:[],overlay:true,
+    photoRatio:oriented ? Math.min(...oriented.map(([, ,w,h])=>w/h)) : (r-l+24)/(b-t+24),src:'/art/'+id+'.webp'});
 }
 
 export function placements(frame, copies) {
@@ -133,7 +133,15 @@ export function composeSheet(frame, artwork, photos, {copies, filter, demo, pape
   frame.windows.forEach(([left,top,right,bottom],i)=>{
     const photo = photos[i];
     const w = right-left, h = bottom-top;
-    if (photo) drawPhoto(front,photo,adjustedCrop(photo,w,h,edits?.[i]),left,top,w,h,effect,scale);
+    const rotated = frame.oriented?.[i];
+    if (photo && rotated) {
+      const [x,y,width,height,degrees] = rotated;
+      front.save();
+      front.translate(x,y);
+      front.rotate(degrees*Math.PI/180);
+      drawPhoto(front,photo,adjustedCrop(photo,width,height,edits?.[i]),-width/2,-height/2,width,height,effect,scale);
+      front.restore();
+    } else if (photo) drawPhoto(front,photo,adjustedCrop(photo,w,h,edits?.[i]),left,top,w,h,effect,scale);
     else {
       front.fillStyle='#f3ddca';
       front.fillRect(left,top,w,h);
