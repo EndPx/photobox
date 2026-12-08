@@ -1,5 +1,5 @@
-import {DEFAULTS,POSE_COUNT} from './model.mjs';
-import {FILTERS,FRAMES,loadFrame,loadPaperTexture,composeSheet,placements,PAPER} from './frame-art.mjs';
+import {DEFAULTS} from './model.mjs';
+import {FILTERS,FRAMES,loadFrame,loadPaperTexture,composeSheet,placements,PAPER,ADJUSTMENTS,DOWNLOAD_BYTES} from './frame-art.mjs';
 import {api,createCheckout} from './checkout.js';
 const $=s=>document.querySelector(s),app=$('#app'),modal=$('#modal');
 const settings = {...DEFAULTS};
@@ -41,8 +41,9 @@ function frameRegion(frame,[left,top,right,bottom]) {
 
 function frameBackdrop(frame) {
   const artwork = frame.src
-    ? `<img class="studio-strip-art" src="${frame.src}" alt="" width="${frame.width}" height="${frame.height}">
-        <span class="frame-mount" style="${frameRegion(frame,frame.mount)};background:${frame.color}"></span>`
+    ? `<img class="studio-strip-art ${frame.overlay?'frame-overlay':''}" loading="lazy"
+           src="${frame.src}" alt="" width="${frame.width}" height="${frame.height}">
+        ${frame.mount?`<span class="frame-mount" style="${frameRegion(frame,frame.mount)};background:${frame.color}"></span>`:''}`
     : '<span class="studio-strip-art plain-strip"></span>';
   const lines = frame.dividers.map(box=>
     `<span class="frame-mount" style="${frameRegion(frame,box)};background:${frame.ink}"></span>`
@@ -51,13 +52,14 @@ function frameBackdrop(frame) {
 }
 
 function frameOptions() {
-  return FRAMES.map(frame=>`
-    <button class="frame-option ${state.frame===frame.id?'selected':''}" data-frame="${frame.id}" aria-pressed="${state.frame===frame.id}">
+  const lockedCount = state.photos.length ? selectedFrame().windows.length : null;
+  return FRAMES.filter(frame=>!lockedCount || frame.windows.length===lockedCount).map(frame=>`
+    <button class="frame-option ${state.frame===frame.id?'selected':''}" data-frame="${frame.id}" data-photo-count="${frame.windows.length}" aria-pressed="${state.frame===frame.id}">
       <span class="frame-tile" aria-hidden="true" style="aspect-ratio:${frame.width}/${frame.height}">
         ${frameBackdrop(frame)}
         ${frame.windows.map(box=>`<span class="frame-tile-slot" style="${frameRegion(frame,box)}"></span>`).join('')}
       </span>
-      <span>${frame.name}</span>
+      <span>${frame.name}</span><small>${frame.windows.length} foto</small>
     </button>`).join('');
 }
 function attachFrames(callback){document.querySelectorAll('[data-frame]').forEach(b=>b.addEventListener('click',()=>{state.frame=b.dataset.frame;document.querySelectorAll('[data-frame]').forEach(x=>{x.classList.toggle('selected',x===b);x.setAttribute('aria-pressed',x===b)});callback()}));}
@@ -183,7 +185,7 @@ function home() {
       <h1>Photobox</h1>
       <p class="home-subtitle">Empat pose. Satu kenangan.</p>
       <button class="primary hero-start" id="start-button">${checkout.hasActive()?'Lanjutkan sesi':'Tap to Start'}</button>
-      <p class="home-price">${money(settings.price)} per sesi</p>
+      <p class="home-price">${shopConfig?.passwordAccess?'Masuk dengan password dari kasir':money(settings.price)+' per sesi'}</p>
     </div>
     <div class="home-art" aria-hidden="true">
       ${homeFrame(FRAMES[1],'back')}
@@ -220,7 +222,7 @@ function openModal(html){$('#modal-content').innerHTML=html;if(!modal.open)modal
 function closeButton(){return '<button class="icon-button" id="close-modal" aria-label="Tutup">×</button>'}
 function startCapture() {
   Object.assign(state,{screen:'studio',studioView:'capture',retake:null,photos:[],result:null,file:null,
-    filter:'original',editorTab:'frame',editPose:0,edits:[],selectedSlot:null,removedPose:null,countdown:settings.countdown});
+    filter:'original',editorTab:'frame',editPose:0,edits:[],tone:{},selectedSlot:null,removedPose:null,countdown:settings.countdown});
   render();
   window.scrollTo(0,0);
 }
@@ -363,6 +365,7 @@ function captureScreen() {
   updateCameraFraming();
   attachFrames(()=>{
     updateCameraFraming();
+    updateCameraControls();
     if (state.ready && !state.demo) previewFilterOnCamera($('#camera-video'),run);
     refreshStudioStrip();
   });
@@ -420,17 +423,20 @@ function previewFilterOnCamera(video, token) {
   else video.addEventListener('loadeddata',snapshot,{once:true});
 }
 
-async function enableCamera(facing='user'){if(state.busy)return;const btn=$('#enable-camera');if(btn){btn.disabled=true;btn.textContent='Membuka kamera…'}const token=++run;if(state.stream)state.stream.getTracks().forEach(t=>t.stop());state.stream=null;state.ready=false;updateCameraControls();try{if(!navigator.mediaDevices?.getUserMedia)throw new Error('unsupported');const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1920},height:{ideal:1440}}});if(token!==run||(state.screen!=='studio'||state.studioView!=='capture')){stream.getTracks().forEach(t=>t.stop());return;}state.stream=stream;facing=stream.getVideoTracks()[0]?.getSettings().facingMode||facing;state.facing=facing;const video=$('#camera-video');video.srcObject=stream;await video.play();if(token!==run)return;state.ready=true;video.classList.toggle('mirror',settings.mirror&&facing==='user');previewFilterOnCamera(video,token);$('#camera-idle').hidden=true;$('.camera-caption').hidden=false;$('.camera-caption').textContent=(facing==='user'?'Kamera depan':'Kamera belakang')+' · '+POSE_COUNT+' pose';updateCameraControls();}catch(error){if(token!==run)return;state.ready=false;if(state.stream)state.stream.getTracks().forEach(t=>t.stop());state.stream=null;$('#camera-idle').hidden=false;$('.camera-caption').hidden=true;$('#camera-message').textContent=error.name==='NotAllowedError'?'Akses kamera belum diizinkan. Buka pengaturan situs di Safari, izinkan kamera, lalu coba lagi.':error.name==='NotFoundError'?'Kamera tidak ditemukan. Sambungkan kamera lalu coba lagi.':'Kamera belum bisa dibuka. Coba Safari lewat HTTPS dan tutup aplikasi lain yang memakai kamera.';if(btn){btn.disabled=false;btn.textContent='Coba kamera lagi'}updateCameraControls();}}
+async function enableCamera(facing='user'){if(state.busy)return;const btn=$('#enable-camera');if(btn){btn.disabled=true;btn.textContent='Membuka kamera…'}const token=++run;if(state.stream)state.stream.getTracks().forEach(t=>t.stop());state.stream=null;state.ready=false;updateCameraControls();try{if(!navigator.mediaDevices?.getUserMedia)throw new Error('unsupported');const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1920},height:{ideal:1440}}});if(token!==run||(state.screen!=='studio'||state.studioView!=='capture')){stream.getTracks().forEach(t=>t.stop());return;}state.stream=stream;facing=stream.getVideoTracks()[0]?.getSettings().facingMode||facing;state.facing=facing;const video=$('#camera-video');video.srcObject=stream;await video.play();if(token!==run)return;state.ready=true;video.classList.toggle('mirror',settings.mirror&&facing==='user');previewFilterOnCamera(video,token);$('#camera-idle').hidden=true;$('.camera-caption').hidden=false;$('.camera-caption').textContent=(facing==='user'?'Kamera depan':'Kamera belakang')+' · '+selectedFrame().windows.length+' pose';updateCameraControls();}catch(error){if(token!==run)return;state.ready=false;if(state.stream)state.stream.getTracks().forEach(t=>t.stop());state.stream=null;$('#camera-idle').hidden=false;$('.camera-caption').hidden=true;$('#camera-message').textContent=error.name==='NotAllowedError'?'Akses kamera belum diizinkan. Buka pengaturan situs di Safari, izinkan kamera, lalu coba lagi.':error.name==='NotFoundError'?'Kamera tidak ditemukan. Sambungkan kamera lalu coba lagi.':'Kamera belum bisa dibuka. Coba Safari lewat HTTPS dan tutup aplikasi lain yang memakai kamera.';if(btn){btn.disabled=false;btn.textContent='Coba kamera lagi'}updateCameraControls();}}
 function updateCameraControls() {
   const take = $('#take-photos');
   if (!take) return;
-  const count = POSE_COUNT;
+  const count = selectedFrame().windows.length;
   const complete = !state.retake && state.photos.length===count;
   take.disabled = !state.ready || state.busy || complete;
   $('#shutter-label').textContent = complete ? 'Semua pose sudah diambil' : state.busy ? 'Sedang mengambil foto…' : 'Mulai Foto';
   const cancelRetake = $('#cancel-retake');
   if (cancelRetake) cancelRetake.disabled=state.busy;
-  document.querySelectorAll('.studio-capture :is([data-frame],[data-copies])').forEach(button=>button.disabled=state.busy);
+  document.querySelectorAll('.studio-capture [data-copies]').forEach(button=>button.disabled=state.busy);
+  document.querySelectorAll('.studio-capture [data-frame]').forEach(button=>{
+    button.disabled=state.busy || (state.photos.length>0 && Number(button.dataset.photoCount)!==count);
+  });
   document.querySelectorAll('.capture-filter [data-filter]').forEach(button=>button.disabled=state.busy);
   $('#brand-home').disabled=state.busy;
   document.querySelectorAll('[name="capture-countdown"]').forEach(input=>input.disabled=state.busy);
@@ -442,7 +448,7 @@ async function takeSequence() {
   if (state.busy || !state.ready) return;
   state.busy=true;
   const token=run;
-  const count=POSE_COUNT;
+  const count=selectedFrame().windows.length;
   const indices=state.retake || Array.from({length:count-state.photos.length},(_,index)=>index+state.photos.length);
   const replacement=[...state.photos];
   const seconds=state.countdown;
@@ -501,9 +507,24 @@ async function takeSequence() {
     }
   }
 }
+const photoThumbnails = new WeakMap();
+function photoThumbnail(photo) {
+  if (!photoThumbnails.has(photo)) {
+    const canvas=document.createElement('canvas');
+    const scale=Math.min(1,320/Math.max(photo.width,photo.height));
+    canvas.width=Math.round(photo.width*scale);
+    canvas.height=Math.round(photo.height*scale);
+    const ctx=canvas.getContext('2d');
+    ctx.imageSmoothingQuality='high';
+    ctx.drawImage(photo,0,0,canvas.width,canvas.height);
+    photoThumbnails.set(photo,canvas.toDataURL('image/jpeg',.86));
+  }
+  return photoThumbnails.get(photo);
+}
+
 function updateThumbs(photos=state.photos) {
   const progress=$('#pose-progress');
-  if(progress)progress.textContent=photos.filter(Boolean).length+' / '+POSE_COUNT;
+  if(progress)progress.textContent=photos.filter(Boolean).length+' / '+selectedFrame().windows.length;
   document.querySelectorAll('.shot-thumb').forEach(slot=>{
     const index=Number(slot.dataset.poseIndex);
     if(!photos[index]){
@@ -515,7 +536,7 @@ function updateThumbs(photos=state.photos) {
       return;
     }
     const image=slot.querySelector('img') || document.createElement('img');
-    image.src=photos[index].toDataURL('image/jpeg',.75);
+    image.src=photoThumbnail(photos[index]);
     image.alt=slot.matches('button')?'':'Pose '+(index+1);
     image.draggable=false;
     image.style.filter=FILTERS[state.filter].css;
@@ -539,7 +560,7 @@ function resultScreen() {
       <div class="result-controls studio-tools">
         <h2 class="studio-panel-title">Edit foto</h2>
         <nav class="editor-nav" aria-label="Alat edit">
-          ${[['frame','Frame'],['filter','Filter'],['crop','Crop']].map(([id,label])=>`<button class="pill" data-editor="${id}" aria-pressed="${state.editorTab===id}">${label}</button>`).join('')}
+          ${[['frame','Frame'],['filter','Filter'],['tone','Warna'],['crop','Crop']].map(([id,label])=>`<button class="pill" data-editor="${id}" aria-pressed="${state.editorTab===id}">${label}</button>`).join('')}
         </nav>
         <section class="control-section" data-editor-panel="frame" ${state.editorTab==='frame'?'':'hidden'}>
           ${thumbnailRail('Frame',frameOptions())}
@@ -547,6 +568,13 @@ function resultScreen() {
         </section>
         <section class="control-section" data-editor-panel="filter" ${state.editorTab==='filter'?'':'hidden'}>
           ${thumbnailRail('Filter',filterTiles(photoThumb))}
+        </section>
+        <section class="control-section tone-settings" data-editor-panel="tone" ${state.editorTab==='tone'?'':'hidden'}>
+          ${ADJUSTMENTS.map(([id,label,min,max])=>`<label>
+            <span>${label}</span><output>${state.tone[id] || 0}</output>
+            <input type="range" min="${min}" max="${max}" step="1" value="${state.tone[id] || 0}" data-tone="${id}">
+          </label>`).join('')}
+          <button class="quiet" id="reset-tone" type="button">Reset warna</button>
         </section>
         <section class="control-section crop-settings" data-editor-panel="crop" ${state.editorTab==='crop'?'':'hidden'}>
           <div class="crop-pose-group">
@@ -585,6 +613,20 @@ function resultScreen() {
     editorButtons.forEach(tab=>tab.setAttribute('aria-pressed',tab===button));
     document.querySelectorAll('[data-editor-panel]').forEach(panel=>panel.hidden=panel.dataset.editorPanel!==state.editorTab);
   }));
+  const toneSliders = [...document.querySelectorAll('[data-tone]')];
+  toneSliders.forEach(slider=>slider.addEventListener('input',()=>{
+    state.tone[slider.dataset.tone]=Number(slider.value);
+    slider.previousElementSibling.value=slider.value;
+    queueResult();
+  }));
+  bind('reset-tone',()=>{
+    state.tone={};
+    for (const slider of toneSliders) {
+      slider.value=0;
+      slider.previousElementSibling.value=0;
+    }
+    updateResult();
+  });
   const sliders = [...document.querySelectorAll('[data-crop]')];
   const poses = [...document.querySelectorAll('[data-pose]')];
   function syncCrop() {
@@ -753,6 +795,14 @@ function syncSheetSlots(frame,copies) {
 }
 
 let renderToken = 0;
+let renderFrame;
+function queueResult() {
+  if (renderFrame) return;
+  renderFrame=requestAnimationFrame(()=>{
+    renderFrame=null;
+    if (state.screen==='studio' && state.studioView==='result') updateResult();
+  });
+}
 async function updateResult() {
   const token = ++renderToken;
   const frame = selectedFrame();
@@ -760,11 +810,11 @@ async function updateResult() {
   updateThumbs();
   syncSheetSlots(frame,state.copies);
   syncPoseControls();
-  const options = {copies:state.copies,filter:state.filter,demo:state.demo,edits:[...state.edits]};
+  const options = {copies:state.copies,filter:state.filter,demo:state.demo,edits:[...state.edits],tone:{...state.tone}};
   const preview = $('#result-preview');
   const status = $('#result-status');
   const resultButtons = document.querySelectorAll('.result-actions button');
-  const complete=state.photos.length===POSE_COUNT && state.photos.every(Boolean);
+  const complete=state.photos.length===frame.windows.length && state.photos.every(Boolean);
   resultButtons.forEach(button=>button.disabled=true);
   state.result = null;
   state.file = null;
@@ -790,11 +840,8 @@ async function updateResult() {
     $('#sheet-slots').hidden=false;
     status.textContent = !complete ? 'Isi slot kosong sebelum mencetak atau mengunduh.' : options.copies===2 ? '2 salinan kecil dalam 1 lembar' : '1 frame besar dalam 1 lembar';
     if(!complete)return;
-    canvas.toBlob(blob=>{
-      if (!isCurrent()) return;
-      if (blob) state.file = new File([blob],filename(),{type:'image/jpeg'});
-      resultButtons.forEach(button=>button.disabled=button.id==='share-button' && (!blob || !state.sessionId || !shopConfig?.photoAlbum));
-    },'image/jpeg',.95);
+    state.file={frame,artwork,photos:[...state.photos],options:{...options,paperTexture}};
+    resultButtons.forEach(button=>button.disabled=button.id==='share-button' && (!state.sessionId || !shopConfig?.photoAlbum));
   } catch (error) {
     if (isCurrent()) {
       $('#editable-sheet').hidden=true;
@@ -803,10 +850,6 @@ async function updateResult() {
   }
 }
 
-function filename() {
-  const date = new Date().toISOString().replace(/[:.]/g,'-');
-  return `simpang-samping-obor-${state.frame}-${date}${state.demo?'-demo':''}.jpg`;
-}
 function openRetakeDialog() {
   openModal(`<div class="modal-head"><h2>Foto ulang</h2>${closeButton()}</div>
     <p>Pilih pose yang ingin diambil ulang. Foto lama tetap tersedia sampai foto pengganti berhasil diambil.</p>
@@ -827,30 +870,27 @@ function beginRetake(poses) {
   if (!state.demo) enableCamera(state.facing || 'user');
 }
 
-function downloadJpeg(file,sheet) {
-  const maxBytes=1400000;
-  if (file.size<=maxBytes) return Promise.resolve(file);
-  const canvas=document.createElement('canvas');
-  canvas.width=PAPER.width;
-  canvas.height=PAPER.height;
-  canvas.getContext('2d').drawImage(sheet,0,0);
+function downloadJpeg({frame,artwork,photos,options}) {
+  const canvas=composeSheet(frame,artwork,photos,{...options,scale:2});
+  const qualities=[.98,.95,.92,.88,.84];
   return new Promise((resolve,reject)=>{
-    const encode=quality=>canvas.toBlob(blob=>{
-      if (blob && blob.size<=maxBytes) resolve(blob);
-      else if (quality>.6) encode(quality-.14);
-      else reject(new Error('File terlalu besar untuk QR. Hasil masih bisa dicetak.'));
-    },'image/jpeg',quality);
-    encode(.9);
+    function encode(i) {
+      canvas.toBlob(blob=>{
+        if (blob && blob.size<=DOWNLOAD_BYTES) resolve(blob);
+        else if (i+1<qualities.length) encode(i+1);
+        else reject(new Error('File terlalu besar untuk QR. Hasil masih bisa dicetak.'));
+      },'image/jpeg',qualities[i]);
+    }
+    encode(0);
   });
 }
 
 function openAlbumDialog() {
   if (!state.file || !state.sessionId) return;
   const file=state.file;
-  const sheet=$('#result-preview');
   const sessionId=state.sessionId;
   openModal(`<div class="modal-head"><h2>Unduh foto ke HP</h2>${closeButton()}</div>
-    <p>Pindai QR untuk mengunduh satu JPG hasil edit sesuai format cetak pilihanmu. Tautan berlaku sementara.</p>
+    <p>Pindai QR untuk mengunduh satu JPG hasil edit sesuai format cetak pilihanmu. JPG resolusi tinggi · 2362 × 3496 px. Tautan berlaku sementara.</p>
     <button class="primary" id="create-album">Buat QR unduhan</button>
     <div class="album-output" id="album-output" role="status"></div>`);
   bind('create-album',async event=>{
@@ -861,7 +901,7 @@ function openAlbumDialog() {
     try {
       const [{default:qrCode},jpg]=await Promise.all([
         import('./qrcode.mjs'),
-        downloadJpeg(file,sheet)
+        downloadJpeg(file)
       ]);
       if(!output.isConnected || !modal.open)return;
       const response=await fetch('/api/photo/album',{
@@ -909,23 +949,23 @@ function finishConfirm() {
 function finishScreen(){app.innerHTML=`<section class="finish"><div class="finish-icon" aria-hidden="true">✳</div><div class="eyebrow" style="justify-content:center">SAMPAI MAMPIR LAGI</div><h1>Momenmu, sudah dibungkus.</h1><p>Terima kasih sudah berbagi tawa di ${esc(settings.brand)}.<br>Yang kecil begini, kadang paling lama diingat.</p><img class="mini-result" src="${state.result||''}" alt="Hasil sesi photobox"><div class="button-row"><button class="primary" id="next-session">Kembali ke awal</button><button class="secondary" id="back-result">Lihat hasil lagi</button></div></section>`;bind('next-session',()=>resetHome());bind('back-result',()=>{state.screen='studio';state.studioView='result';render()})}
 function exitSession() {
   if (state.screen === 'home') return;
-  if (state.screen === 'payment' && checkout.hasActive()) {
+  if (state.screen === 'payment' && checkout.hasActive() && !shopConfig?.passwordAccess) {
     toast('Selesaikan atau batalkan QRIS di layar pembayaran.');
     return;
   }
   if (state.screen === 'payment') return resetHome();
   if (state.screen === 'finish') return resetHome();
-  openModal(`<div class="modal-head"><h2>${state.demo?'Kembali ke awal?':'Jeda sesi foto?'}</h2>${closeButton()}</div><p>${state.demo?'Foto demo akan dihapus.':'Foto sementara akan dihapus. Sesi yang sudah dibayar bisa dilanjutkan dari layar awal tanpa membayar lagi.'}</p><div class="modal-actions"><button class="secondary" id="stay-session">Lanjut sesi</button><button class="primary" id="exit-confirm">Kembali ke awal</button></div>`);
+  openModal(`<div class="modal-head"><h2>${state.demo?'Kembali ke awal?':'Jeda sesi foto?'}</h2>${closeButton()}</div><p>${state.demo?'Foto demo akan dihapus.':'Foto sementara akan dihapus. Sesi bisa dilanjutkan dari layar awal.'}</p><div class="modal-actions"><button class="secondary" id="stay-session">Lanjut sesi</button><button class="primary" id="exit-confirm">Kembali ke awal</button></div>`);
   bind('stay-session',()=>modal.close());
   bind('exit-confirm',()=>{modal.close();resetHome()});
 }
 function resetHome(){checkout.hide();stopCamera();state.photos=[];state.result=null;state.file=null;state.sessionId=null;state.demo=false;state.screen='home';$('#brand-home').disabled=false;render();window.scrollTo(0,0)}
 function help() {
-  const paymentHint = shopConfig?.mode === 'sandbox'
+  const paymentHint = shopConfig?.passwordAccess ? 'Masukkan password dari kasir, lalu pilih frame untuk memulai.' : shopConfig?.mode === 'sandbox'
     ? 'Untuk mode uji, pindai QRIS menggunakan simulator resmi Midtrans Sandbox.'
     : 'Buka QRIS dan ikuti petunjuk pembayaran yang tampil.';
   openModal(`<div class="modal-head"><h2>Cara pakai Photobox</h2>${closeButton()}</div>
-    <ol class="help-list"><li>Ketuk layar untuk mulai. Kalau punya kode promo dari kasir, masukkan sebelum membuka QRIS.</li><li>${paymentHint}</li><li>Aktifkan kamera dan tekan Mulai Foto untuk hitung mundur. Ada ${POSE_COUNT} pose.</li><li>Ambil ulang jika perlu, pilih frame, lalu cetak atau unduh lewat QR.</li></ol>
+    <ol class="help-list"><li>Ketuk layar untuk mulai.</li><li>${paymentHint}</li><li>Aktifkan kamera dan tekan Mulai Foto untuk hitung mundur. Jumlah pose mengikuti frame yang dipilih.</li><li>Ambil ulang jika perlu, pilih frame, lalu cetak atau unduh lewat QR.</li></ol>
     <p>Hasil foto dibuat di perangkat ini. Simpan sebelum sesi ditutup.</p>
     <button class="primary" id="help-done">Siap</button>`);
   bind('help-done',()=>modal.close());

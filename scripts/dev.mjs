@@ -8,7 +8,7 @@ const envFile = new URL('../apps/api/.env', import.meta.url);
 try { process.loadEnvFile(envFile); }
 catch (error) { if (error.code !== 'ENOENT') throw error; }
 const env = {DB:previewDatabase(), PHOTO_ALBUMS:cloudinaryPhotoAlbums(process.env), PAYMENT_MODE:'sandbox', ALLOW_TEST_ADMIN:true, ...Object.fromEntries([
-  'ADMIN_USERNAME', 'ADMIN_PASSWORD', 'MIDTRANS_SANDBOX_SERVER_KEY', 'MIDTRANS_PRODUCTION_SERVER_KEY'
+  'ADMIN_USERNAME', 'ADMIN_PASSWORD', 'PHOTOBOX_ACCESS_CODES', 'MIDTRANS_SANDBOX_SERVER_KEY', 'MIDTRANS_PRODUCTION_SERVER_KEY'
 ].map(key => [key, process.env[key]]))};
 const arg = process.argv.indexOf('--port');
 const port = Number(process.env.PORT || (arg >= 0 ? process.argv[arg+1] : 4173));

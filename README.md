@@ -39,8 +39,8 @@ Fill in `ADMIN_USERNAME` and a unique `ADMIN_PASSWORD` of at least 16 characters
 | Guest | Operator |
 | --- | --- |
 | A session costs Rp35,000. An active voucher reduces it to Rp30,000. | Enter a custom code of 3–12 letters or digits. Keep up to five active, reusable Rp5,000 vouchers. Disable a code before issuing a replacement if all slots are filled. |
-| After QRIS confirmation, take four portrait poses on the iPad and edit them in the same studio. Retake a single pose or all four. | Review confirmed transaction counts within the active Midtrans environment by day, calendar week, month, or all time. Sandbox totals are labeled as test values. Reporting uses Tabalong time (WITA). |
-| Pick a frame, apply one of eight filters, or adjust crop and zoom per pose. Print one large frame or two smaller copies on a 100 × 148 mm sheet. | Review the payment environment and configure countdown timing. Hosted payment mode follows the Vercel environment. |
+| After QRIS confirmation, take two to four portrait poses depending on the frame on the iPad and edit them in the same studio. Retake a single pose or the full set. | Review confirmed transaction counts within the active Midtrans environment by day, calendar week, month, or all time. Sandbox totals are labeled as test values. Reporting uses Tabalong time (WITA). |
+| Pick a frame, apply one of eight filters, adjust color and exposure across the sheet, or crop and zoom per pose. Print one large frame or two smaller copies on a 100 × 148 mm sheet. | Review the payment environment and configure countdown timing. Hosted payment mode follows the Vercel environment. |
 | Scan a QR to download one print-ready JPG of the edited result. | See recent sessions and refresh a pending Midtrans status. |
 
 ## Repository map
@@ -66,7 +66,7 @@ For the GitHub-backed Vercel deployment, import this repository at its root and 
 
 Use a separate Neon branch and database connection URL for Sandbox. The [database design and ERD](docs/database.md) specify all PostgreSQL keys and relationships. Apply the schema to a fresh branch by running `node apps/api/postgres/migrate.mjs` with that branch's `DATABASE_URL` in the backend environment. If the branch already has the initial schema, run `node apps/api/postgres/migrate.mjs 0002_remove_legacy_vouchers.sql` to apply only the cleanup migration. Add `DATABASE_URL`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, and `MIDTRANS_SANDBOX_SERVER_KEY` to the Vercel Preview environment. Use a commercial Vercel plan for the paid booth.
 
-The studio opens the print dialog from the edited sheet. For **QR unduhan**, apply the album migration and set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` in the backend environment. The QR downloads one 100 × 148 mm JPG of the edited print sheet via a signed Cloudinary link. In production, the link expires 24 hours after payment. Sandbox temporarily issues links for existing sessions even without a confirmed payment. The Sandbox can use a short test-admin password inside Vercel Authentication. Production requires a password of at least 16 characters.
+The studio opens the print dialog from the edited sheet. For **QR unduhan**, apply the album migration and set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` in the backend environment. The QR downloads one 2362 × 3496 px JPG of the edited print sheet via a signed Cloudinary link. In production, the link expires 24 hours after payment. Sandbox temporarily issues links for existing sessions even without a confirmed payment. The Sandbox can use a short test-admin password inside Vercel Authentication. Production requires a password of at least 16 characters.
 
 ## Sandbox preview and launch checklist
 

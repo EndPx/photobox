@@ -179,6 +179,27 @@ test('admin sessions, reusable vouchers, settlement, reporting, and parallel pho
   assert.equal(expired.paid_at,null);
   env.PAYMENT_MODE = undefined;
 
+  env.PAYMENT_MODE = 'sandbox';
+  env.PHOTOBOX_ACCESS_CODES = 'kodeuji,contohakses';
+  assert.equal((await call('shop')).payload.passwordAccess,true);
+  assert.equal((await call('order/start',{id:newId()})).status,409);
+  assert.equal((await call('order/access',{id:newId(),password:'salah'})).status,403);
+  for (let i=0;i<2;i++) {
+    const codeId=newId();
+    const opened=await call('order/access',{id:codeId,password:'KodeUji'});
+    assert.equal(opened.status,200);
+    assert.equal(opened.payload.total,0);
+    assert.equal(opened.payload.mode,'trial');
+    assert.equal((await call('order/status',{id:codeId})).status,200);
+    assert.equal((await album(codeId)).status,200);
+    assert.equal((await call('order/complete',{id:codeId})).payload.status,'completed');
+    assert.equal((await call('order/status',{id:codeId})).status,410);
+  }
+  env.PAYMENT_MODE = 'production';
+  assert.equal((await call('order/access',{id:newId(),password:'kodeuji'})).status,404);
+  env.PAYMENT_MODE = undefined;
+  env.PHOTOBOX_ACCESS_CODES = undefined;
+
   const ledger = await call('cashier/dashboard',undefined,{cashier:true});
   assert.equal(ledger.payload.metrics.revenue,30000);
   assert.equal(ledger.payload.metrics.total,1);

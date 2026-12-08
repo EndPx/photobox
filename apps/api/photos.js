@@ -1,4 +1,4 @@
-const PHOTO_JPEG_MAX = 1400000;
+const PHOTO_JPEG_MAX = 3900000;
 const PHOTO_LIFETIME = 24 * 60 * 60 * 1000;
 
 async function boundedBody(request, limit) {

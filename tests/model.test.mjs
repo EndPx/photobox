@@ -42,7 +42,7 @@ test('CSV cells preserve quotes and prevent formula interpretation',()=>{
 });
 
 test('portrait photos fill the frame opening in both print formats',()=>{
-  for (const frame of FRAMES) {
+  for (const frame of FRAMES.filter(frame=>!frame.overlay)) {
     assert.equal(frame.windows.length,4);
     const [mountLeft,mountTop,mountRight,mountBottom] = frame.mount;
     for (const [index,[left,top,right,bottom]] of frame.windows.entries()) {
@@ -66,6 +66,18 @@ test('portrait photos fill the frame opening in both print formats',()=>{
         assert(x>=0 && y>=0 && x+width<=PAPER.width && y+height<=PAPER.height);
       }
       if (copies===2) assert(areas[0].x+areas[0].width<areas[1].x);
+    }
+  }
+});
+
+test('the seven supplied artworks keep their own photo openings',()=>{
+  const templates = FRAMES.filter(frame=>frame.overlay);
+  assert.equal(templates.length,7);
+  assert.deepEqual(templates.map(frame=>frame.windows.length).sort(),[2,2,3,3,4,4,4]);
+  for (const frame of templates) {
+    for (const [left,top,right,bottom] of frame.windows) {
+      assert(left>=0 && top>=0 && right<=frame.width && bottom<=frame.height);
+      assert(bottom-top>right-left);
     }
   }
 });

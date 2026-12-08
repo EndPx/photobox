@@ -20,6 +20,12 @@ export function adjustedCrop(photo, width, height, edit) {
 }
 
 export const PAPER = {width:1181,height:1748};
+export const DOWNLOAD_BYTES = 3900000;
+export const ADJUSTMENTS = [
+  ['contrast','Kontras',-50,50], ['brightness','Pencahayaan',-40,40],
+  ['temperature','Suhu (dingin/panas)',-50,50], ['vintage','Vintage',0,100],
+  ['hue','Rona',-180,180], ['exposure','Exposure',-100,100], ['shadows','Bayangan',-50,50]
+];
 
 const portraitFrame = ({mount,...frame}) => {
   const inset = 12;
@@ -52,6 +58,23 @@ export const FRAMES = [
   {id:'obor-after-dark',name:'Obor After Dark',height:1671,mount:[190,253,751,1394],color:'#2c1017',ink:'#caa37f'},
   {id:'plain',name:'Tanpa frame',height:1671,mount:[26,26,915,1645],ink:'#8c8282'}
 ].map(portraitFrame);
+
+const templates = [
+  ['tanjung-news','Tanjung News',[[688,284,1132,840],[72,884,512,1440]]],
+  ['cat-newspaper','Cat Newspaper',[[456,396,828,880],[112,928,520,1432],[664,968,1060,1468]]],
+  ['mono-music-scrapbook','Mono Music Scrapbook',[[108,332,528,920],[672,184,1088,800],[408,968,784,1520]]],
+  ['scrapbook-maroon','Scrapbook Maroon',[[228,296,564,840],[640,296,976,840],[228,896,564,1440],[640,896,976,1440]]],
+  ['analog-scrapbook','Analog Scrapbook',[[164,292,508,800],[672,200,1032,712],[164,888,528,1404],[684,808,1056,1328]]],
+  ['love-letter','Love Letter',[[168,348,556,832],[644,348,1032,832],[168,888,556,1372],[644,888,1032,1372]]],
+  ['happy-christmas','Happy Christmas',[[564,260,1032,868],[152,852,624,1468]]]
+];
+for (const [id,name,openings] of templates) {
+  // Overscan beneath the transparent edge so the original frame masks each photo.
+  const windows = openings.map(([l,t,r,b])=>[l-12,t-12,r+12,b+12]);
+  const [l,t,r,b] = openings.reduce((n,box)=>box[2]-box[0]<n[2]-n[0]?box:n);
+  FRAMES.push({id,name,width:1200,height:1800,windows,dividers:[],overlay:true,
+    photoRatio:(r-l+24)/(b-t+24),src:'/art/'+id+'.webp'});
+}
 
 export function placements(frame, copies) {
   const pageMargin = 18;
@@ -90,48 +113,54 @@ export function loadPaperTexture() {
   return loadArtwork('/art/payment.webp');
 }
 
-export function composeSheet(frame, artwork, photos, {copies, filter, demo, paperTexture, edits}) {
+export function composeSheet(frame, artwork, photos, {copies, filter, demo, paperTexture, edits, tone, scale=1}) {
   const art = document.createElement('canvas');
-  art.width = frame.width;
-  art.height = frame.height;
+  art.width = frame.width*scale;
+  art.height = frame.height*scale;
   const front = art.getContext('2d');
-  if (artwork) {
+  front.scale(scale,scale);
+  front.imageSmoothingQuality = 'high';
+  if (artwork && !frame.overlay) {
     front.drawImage(artwork,0,0);
     const [left,top,right,bottom] = frame.mount;
     front.fillStyle=frame.color;
     front.fillRect(left,top,right-left,bottom-top);
   } else {
     front.fillStyle='#ffffff';
-    front.fillRect(0,0,art.width,art.height);
+    front.fillRect(0,0,frame.width,frame.height);
   }
+  const effect = photoEffect(filter,tone);
   frame.windows.forEach(([left,top,right,bottom],i)=>{
     const photo = photos[i];
     const w = right-left, h = bottom-top;
-    if (photo) drawPhoto(front,photo,adjustedCrop(photo,w,h,edits?.[i]),left,top,w,h,filter);
+    if (photo) drawPhoto(front,photo,adjustedCrop(photo,w,h,edits?.[i]),left,top,w,h,effect,scale);
     else {
       front.fillStyle='#f3ddca';
       front.fillRect(left,top,w,h);
     }
   });
 
-  front.fillStyle=frame.ink;
+  if (frame.overlay && artwork) front.drawImage(artwork,0,0);
+  front.fillStyle=frame.ink ?? '#ffffff';
   for (const [left,top,right,bottom] of frame.dividers) {
     front.fillRect(left,top,right-left,bottom-top);
   }
 
   const sheet = document.createElement('canvas');
-  sheet.width = PAPER.width;
-  sheet.height = PAPER.height;
+  sheet.width = PAPER.width*scale;
+  sheet.height = PAPER.height*scale;
   const ctx = sheet.getContext('2d');
-  ctx.fillStyle = artwork ? '#591015' : '#ffffff';
-  ctx.fillRect(0,0,sheet.width,sheet.height);
-  if (artwork && paperTexture) {
+  ctx.scale(scale,scale);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.fillStyle = artwork && !frame.overlay ? '#591015' : '#ffffff';
+  ctx.fillRect(0,0,PAPER.width,PAPER.height);
+  if (artwork && !frame.overlay && paperTexture) {
     // The left part of this artwork is torn paper, without the tower illustration.
     const paperWidth = paperTexture.width * .64;
-    const crop = cropRect(paperWidth,paperTexture.height,sheet.width,sheet.height);
-    ctx.drawImage(paperTexture,crop.x,crop.y,crop.w,crop.h,0,0,sheet.width,sheet.height);
+    const crop = cropRect(paperWidth,paperTexture.height,PAPER.width,PAPER.height);
+    ctx.drawImage(paperTexture,crop.x,crop.y,crop.w,crop.h,0,0,PAPER.width,PAPER.height);
     ctx.fillStyle = '#2b070c2e';
-    ctx.fillRect(0,0,sheet.width,sheet.height);
+    ctx.fillRect(0,0,PAPER.width,PAPER.height);
   }
   const plan = placements(frame,copies);
   for (const area of plan) ctx.drawImage(art,area.x,area.y,area.width,area.height);
@@ -139,39 +168,66 @@ export function composeSheet(frame, artwork, photos, {copies, filter, demo, pape
     ctx.strokeStyle = artwork ? '#f0d0af' : '#8c8282';
     ctx.setLineDash([7,7]);
     ctx.beginPath();
-    ctx.moveTo(sheet.width/2,plan[0].y-12);
-    ctx.lineTo(sheet.width/2,plan[0].y+plan[0].height+12);
+    ctx.moveTo(PAPER.width/2,plan[0].y-12);
+    ctx.lineTo(PAPER.width/2,plan[0].y+plan[0].height+12);
     ctx.stroke();
   }
   if (demo) {
     ctx.textAlign = 'center';
     ctx.fillStyle = '#fff0de';
     ctx.font = '10px Arial';
-    ctx.fillText('DEMO · FOTO ILUSTRASI',sheet.width/2,sheet.height-5);
+    ctx.fillText('DEMO · FOTO ILUSTRASI',PAPER.width/2,PAPER.height-5);
   }
   return sheet;
 }
 
-function drawPhoto(ctx,photo,crop,x,y,width,height,filter) {
-  if (filter === 'original') {
+function photoEffect(filter,tone={}) {
+  if (filter==='original' && !Object.values(tone).some(Boolean)) return null;
+  const {r:red,g:green,b:blue} = FILTERS[filter] || FILTERS.original;
+  const contrast = 1+(tone.contrast || 0)/100;
+  const gain = 2**((tone.exposure || 0)/100);
+  const brightness = (tone.brightness || 0)*1.5;
+  const warm = (tone.temperature || 0)/100;
+  const vintage = (tone.vintage || 0)/100;
+  const shadows = (tone.shadows || 0)*2;
+  const angle = (tone.hue || 0)*Math.PI/180;
+  const c = Math.cos(angle), s = Math.sin(angle);
+  const hue = [
+    [.213+.787*c-.213*s,.715-.715*c-.715*s,.072-.072*c+.928*s,0],
+    [.213-.213*c+.143*s,.715+.285*c+.140*s,.072-.072*c-.283*s,0],
+    [.213-.213*c-.787*s,.715-.715*c+.715*s,.072+.928*c+.072*s,0]
+  ];
+  const channel = ([a,b,c,d],r,g,bValue) => a*r+b*g+c*bValue+d;
+  return data=>{
+    for (let i=0; i<data.length; i+=4) {
+      const r=data[i],g=data[i+1],b=data[i+2];
+      const fr=channel(red,r,g,b), fg=channel(green,r,g,b), fb=channel(blue,r,g,b);
+      const hr=channel(hue[0],fr,fg,fb), hg=channel(hue[1],fr,fg,fb), hb=channel(hue[2],fr,fg,fb);
+      const luma=Math.min(1,Math.max(0,(.2126*hr+.7152*hg+.0722*hb)/255));
+      const lift=shadows*(1-luma)**2;
+      const rr=hr+(hr*.393+hg*.769+hb*.189-hr)*vintage;
+      const gg=hg+(hr*.349+hg*.686+hb*.168-hg)*vintage;
+      const bb=hb+(hr*.272+hg*.534+hb*.131-hb)*vintage;
+      data[i]=(rr*(1+warm*.35)*gain-128)*contrast+128+brightness+lift;
+      data[i+1]=(gg*gain-128)*contrast+128+brightness+lift;
+      data[i+2]=(bb*(1-warm*.35)*gain-128)*contrast+128+brightness+lift;
+    }
+  };
+}
+
+function drawPhoto(ctx,photo,crop,x,y,width,height,effect,scale) {
+  if (!effect) {
     ctx.drawImage(photo,crop.x,crop.y,crop.w,crop.h,x,y,width,height);
     return;
   }
   const buffer = document.createElement('canvas');
-  buffer.width = width;
-  buffer.height = height;
+  buffer.width = width*scale;
+  buffer.height = height*scale;
   const area = buffer.getContext('2d',{willReadFrequently:true});
-  area.drawImage(photo,crop.x,crop.y,crop.w,crop.h,0,0,width,height);
-  const pixels = area.getImageData(0,0,width,height);
-  const data = pixels.data;
-  const {r:red,g:green,b:blue} = FILTERS[filter] || FILTERS.original;
-  const channel = ([a,b,c,d],r,g,bValue) => a*r + b*g + c*bValue + d;
-  for (let i=0; i<data.length; i+=4) {
-    const r=data[i],g=data[i+1],b=data[i+2];
-    data[i]=channel(red,r,g,b);
-    data[i+1]=channel(green,r,g,b);
-    data[i+2]=channel(blue,r,g,b);
-  }
+  area.imageSmoothingQuality='high';
+  area.drawImage(photo,crop.x,crop.y,crop.w,crop.h,0,0,buffer.width,buffer.height);
+  const pixels = area.getImageData(0,0,buffer.width,buffer.height);
+  effect(pixels.data);
   area.putImageData(pixels,0,0);
-  ctx.drawImage(buffer,x,y);
+  ctx.drawImage(buffer,x,y,width,height);
 }

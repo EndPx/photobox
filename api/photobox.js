@@ -9,6 +9,7 @@ const env = {
   PHOTO_ALBUMS: cloudinaryPhotoAlbums(process.env),
   ALLOW_TEST_ADMIN: process.env.VERCEL_ENV === 'preview',
   PAYMENT_MODE: paymentMode,
+  PHOTOBOX_ACCESS_CODES: process.env.PHOTOBOX_ACCESS_CODES,
   DB: neonDatabase(process.env.DATABASE_URL),
   ADMIN_USERNAME: process.env.ADMIN_USERNAME,
   ADMIN_PASSWORD: process.env.ADMIN_PASSWORD,

@@ -4,8 +4,8 @@
 
 1. Open the protected Preview in Safari on the booth iPad. Sign in with the operator's Vercel account, then use Add to Home Screen with Open as Web App. Open the PhotoBox icon and check the connection before a shift. [Apple iPad web-app guide](https://support.apple.com/en-ca/guide/ipad/ipad8f1f7a29/ipados)
 2. Hold the iPad in portrait. Complete one guest flow and confirm that the Start, QRIS, camera, editor, and finish controls fit the available screen. Scan the QR from a separate phone and open the downloaded JPG.
-3. Allow the front camera, take four portrait poses, try a retake, then export both print formats. Confirm that the images and filters persist across editor tabs.
-4. Connect the target iPad and AirPrint printer to the booth network. Print a 100 × 148 mm sheet from the editor and check the paper edges, face crops, orientation, and cut gap. Set the paper size and borderless option on the actual printer when supported. [Apple AirPrint guide](https://support.apple.com/en-gb/109349)
+3. Allow the front camera, take the two to four poses indicated by the selected frame, try a retake, then export both print formats. Confirm that the images and filters persist across editor tabs.
+4. Connect the iPad and Canon SELPHY CP1500 to the same Wi-Fi network. Load the Postcard cassette and compatible ink/paper set such as KP-108IN. Select Canon SELPHY CP1500 in the iPad print dialog and use the Postcard format, 100 × 148 mm after removing the perforated tabs. Keep one page per sheet because PhotoBox already lays out either one large frame or two small copies. Check the first physical print for orientation, edges, face crops, and the cut gap. [Canon CP1500 specifications](https://cam.start.canon/en/P001/manual/html/UG-07_Reference_0070.html) [Canon compatible media](https://support.usa.canon.com/kb/index?cat=5539C001&id=ART180921&page=content) [Apple AirPrint guide](https://support.apple.com/en-gb/109349)
 
 ## Delivery and recovery
 
@@ -29,7 +29,9 @@
 
 Apply the migrations listed in the [database design](database.md). Grant the runtime role only the table operations it needs. Supply `DATABASE_URL`, `ADMIN_USERNAME`, and `ADMIN_PASSWORD` in the matching Vercel environment. Supply the Cloudinary connection variables after applying the photo album migration. Keep the keys in the backend environment and use an eligible Vercel plan for commercial traffic.
 
-The Sandbox temporarily allows JPG downloads for an existing session regardless of payment status, with a 24-hour link issued on request. The Sandbox checkout and completion rules still apply.
+While the merchant review is pending, set the comma-separated `PHOTOBOX_ACCESS_CODES` variable in the backend Sandbox environment to replace checkout with reusable operator passwords. Remove it and redeploy to restore the QRIS checkout. Access sessions have zero value and are excluded from payment metrics.
+
+The Sandbox temporarily allows JPG downloads for an existing session regardless of payment status, with a 24-hour link issued on request. The QR delivers the original uploaded 2362 × 3496 px JPEG. The editor renders that file directly from the captured camera frames.
 
 The Vercel runtime selects the payment mode from its environment. Preview payments are tested only in the Midtrans simulator. A production deployment needs its own QRIS credentials and a physically tested iPad and printer before accepting customers.
 

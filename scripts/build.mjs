@@ -25,7 +25,7 @@ for (const [route, [file, type]] of Object.entries(textAssets)) {
   await copyFile(source,'dist/client' + staticPath);
 }
 const binaryAssets = {
-  ...Object.fromEntries(['logo','payment','home','special-day','momen-kita','obor-after-dark']
+  ...Object.fromEntries(['logo','payment','home','special-day','momen-kita','obor-after-dark','tanjung-news','cat-newspaper','mono-music-scrapbook','scrapbook-maroon','analog-scrapbook','love-letter','happy-christmas']
     .map(name => ['art/' + name + '.webp', 'image/webp'])),
   'art/sample-pose-1.jpg': 'image/jpeg',
   'art/sample-pose-2.jpg': 'image/jpeg',

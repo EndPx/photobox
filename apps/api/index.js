@@ -158,7 +158,36 @@ async function getOrder(db, id) {
   return db.prepare('SELECT * FROM orders WHERE id = ?').bind(id).first();
 }
 
+function kioskCodes(env) {
+  return env.PAYMENT_MODE === 'sandbox'
+    ? (env.PHOTOBOX_ACCESS_CODES || '').split(',').map(code=>code.trim().toLowerCase()).filter(Boolean)
+    : [];
+}
+
+async function openCodeSession(env,data) {
+  const codes = kioskCodes(env);
+  if (!codes.length) throw new Problem(404,'Kode akses sedang tidak aktif.');
+  const password = typeof data.password==='string' ? data.password.trim().toLowerCase() : '';
+  const digest = await hash(password);
+  const matches = await Promise.all(codes.map(async code=>sameDigest(digest,await hash(code))));
+  if (!matches.includes(true)) throw new Problem(403,'Password tidak cocok. Coba lagi atau tanya kasir.');
+  const existing = await getOrder(env.DB,data.id);
+  if (!existing) {
+    await env.DB.prepare(`INSERT INTO orders (id,reference,base_amount,discount,total,mode,status,created_at,is_trial)
+      VALUES (?,?,0,0,0,'sandbox','paid',?,1) ON CONFLICT DO NOTHING`)
+      .bind(data.id,'AK-'+randomCode(),Date.now()).run();
+  }
+  const order = existing || await getOrder(env.DB,data.id);
+  if (!isCodeSession(order) || order.status!=='paid' || Date.now()-order.created_at>=SESSION_AGE) throw new Problem(409,'Mulai sesi foto baru.');
+  return json(publicOrder(order));
+}
+
+function isCodeSession(order) {
+  return order?.mode==='sandbox' && order.is_trial===1 && order.reference.startsWith('AK-');
+}
+
 async function createOrder(env,data) {
+  if (kioskCodes(env).length) throw new Problem(409,'Masukkan password untuk memulai sesi foto.');
   const {DB: db} = env;
   let order = await getOrder(db,data.id);
   if (order && (order.is_trial || (env.PAYMENT_MODE && order.mode !== env.PAYMENT_MODE))) throw new Problem(410,'Sesi lama sudah ditutup. Mulai sesi baru.');
@@ -193,6 +222,14 @@ async function updateOrder(env, order, action) {
   const db = env.DB;
   if (!order) throw new Problem(404,'Sesi pembayaran tidak ditemukan.');
   if (env.PAYMENT_MODE && order.mode !== env.PAYMENT_MODE) throw new Problem(410,'Sesi berada di environment pembayaran lain.');
+  if (isCodeSession(order)) {
+    if (action==='status' && kioskCodes(env).length && order.status==='paid' && Date.now()-order.created_at<SESSION_AGE) return json(publicOrder(order));
+    if (action==='complete') {
+      await db.prepare("UPDATE orders SET status='completed', completed_at=? WHERE id=? AND status='paid'").bind(Date.now(),order.id).run();
+      return json(publicOrder(await getOrder(db,order.id)));
+    }
+    throw new Problem(410,'Sesi kode sudah ditutup. Mulai sesi baru.');
+  }
   if (order.is_trial) {
     if (action === 'complete' && ['paid','completed'].includes(order.status)) return json(publicOrder(order));
     throw new Problem(410,'Sesi lama sudah ditutup. Mulai sesi baru.');
@@ -308,7 +345,7 @@ async function handle(request, env) {
   if (route.startsWith('/api/cashier/')) return handleCashier(request,env,route);
   if (route === '/api/shop' && request.method === 'GET') {
     const config = await shop(env);
-    return json({...config,ready:Boolean(paymentKey(env,config.mode)),photoAlbum:Boolean(env.PHOTO_ALBUMS)});
+    return json({...config,ready:Boolean(paymentKey(env,config.mode)),photoAlbum:Boolean(env.PHOTO_ALBUMS),...(kioskCodes(env).length?{passwordAccess:true}:{})});
   }
   if (request.method !== 'POST') throw new Problem(405,'Metode tidak didukung.');
   const data = await bodyOf(request);
@@ -317,6 +354,7 @@ async function handle(request, env) {
     const voucher = data.code ? await lookupVoucher(env.DB,data.code,config.mode) : null;
     return json({baseAmount:config.price,discount:voucher?.discount || 0,total:config.price-(voucher?.discount || 0)});
   }
+  if (route === '/api/order/access') return openCodeSession(env,data);
   if (route === '/api/order/start') return createOrder(env,data);
   const actions = {'/api/order/status':'status','/api/order/cancel':'cancel','/api/order/complete':'complete'};
   if (actions[route]) return updateOrder(env,await getOrder(env.DB,data.id),actions[route]);

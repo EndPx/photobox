@@ -1,5 +1,3 @@
-import {POSE_COUNT} from './model.mjs';
-
 export async function api(path, data) {
   const response = await fetch('/api/' + path, data === undefined ? {} : {
     method:'POST',
@@ -148,6 +146,41 @@ export function createCheckout({root,dialog,onPaid,onHome}) {
     onHome();
   }
 
+  function renderAccess() {
+    root.innerHTML = `<section class="checkout-panel">
+      <h1>Masuk ke PhotoBox</h1>
+      <form id="access-form">
+        <label class="form-field">Password dari kasir
+          <input name="password" type="password" maxlength="64" required autocomplete="off" autocapitalize="none">
+        </label>
+        <div class="button-row">
+          <button class="primary" type="submit">Mulai sesi foto</button>
+          <button class="quiet" id="payment-home" type="button">Kembali</button>
+        </div>
+      </form>
+      <p id="payment-message" class="input-hint payment-message" role="status"></p>
+    </section>`;
+    root.querySelector('#payment-home').addEventListener('click',leave);
+    root.querySelector('#access-form').addEventListener('submit',async event=>{
+      event.preventDefault();
+      const form=event.currentTarget;
+      const button=form.querySelector('[type=submit]');
+      if (button.disabled) return;
+      button.disabled=true;
+      const run=generation;
+      const id=token();
+      try {
+        await api('order/access',{id,password:form.elements.password.value});
+        if(run!==generation) return;
+        remember({id,access:true});
+        hide();
+        onPaid(id);
+      } catch(error) {
+        if(run===generation) alert(error.message);
+      } finally { button.disabled=false; }
+    });
+  }
+
   function renderCheckout() {
     const price = order?.baseAmount ?? quote?.baseAmount ?? config?.price ?? 35000;
     const discount = order?.discount ?? quote?.discount ?? 0;
@@ -161,7 +194,7 @@ export function createCheckout({root,dialog,onPaid,onHome}) {
         <h1>Bayar di sini, kakak!</h1>
         ${sandbox ? '<p class="demo-badge">MODE UJI MIDTRANS · tanpa pembayaran asli</p>' : ''}
         <div class="checkout-receipt">
-          <div><span>Sesi foto · ${POSE_COUNT} pose</span><strong>${amount(price)}</strong></div>
+          <div><span>Sesi foto · 2–4 pose</span><strong>${amount(price)}</strong></div>
           <div><span>Potongan promo</span><strong>${discount ? '−' + amount(discount) : '—'}</strong></div>
           <div class="checkout-total"><span>Total</span><strong>${amount(total)}</strong></div>
         </div>
@@ -347,6 +380,31 @@ export function createCheckout({root,dialog,onPaid,onHome}) {
       wantsQR=Boolean(active);
       qrDeadline=null;
       checkedExpiry=false;
+      if (config.passwordAccess) {
+        renderAccess();
+        if (active) {
+          const id=active.id;
+          const current=generation;
+          const submit=root.querySelector('#access-form [type=submit]');
+          submit.disabled=true;
+          try {
+            const resumed=await api('order/status',{id});
+            if(current!==generation) return;
+            if (resumed.status==='paid') {
+              hide();
+              onPaid(id);
+            } else {
+              remember(null);
+            }
+          } catch(error) {
+            if(current!==generation) return;
+            if(error.status===410 || error.status===404) remember(null);
+            else alert(error.message);
+          } finally { submit.disabled=false; }
+        }
+        return;
+      }
+      if (active?.access) remember(null);
       renderCheckout();
       if (active) await check(true);
     },
