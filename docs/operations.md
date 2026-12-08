@@ -31,7 +31,7 @@ Apply the migrations listed in the [database design](database.md). Grant the run
 
 While the merchant review is pending, set the comma-separated `PHOTOBOX_ACCESS_CODES` variable in the backend Sandbox environment to replace checkout with reusable operator passwords. Remove it and redeploy to restore the QRIS checkout. Each visit from the kiosk home requires the password again, even when a previous code-access session is still open in the backend. Access sessions have zero value and are excluded from payment metrics.
 
-The Sandbox temporarily allows JPG downloads for an existing session regardless of payment status, with a 24-hour link issued on request. The QR delivers the original uploaded 2362 × 3496 px JPEG. The editor renders that file directly from the captured camera frames.
+The Sandbox temporarily allows JPG downloads for an existing session regardless of payment status, with a 24-hour link issued on request. The QR delivers the original uploaded JPEG up to 2767 × 4096 px. The editor crops each camera frame directly into the final sheet and prefers a lower output size before heavily compressing the JPG.
 
 The Vercel runtime selects the payment mode from its environment. Preview payments are tested only in the Midtrans simulator. A production deployment needs its own QRIS credentials and a physically tested iPad and printer before accepting customers.
 

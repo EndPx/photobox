@@ -113,13 +113,7 @@ export function loadPaperTexture() {
   return loadArtwork('/art/payment.webp');
 }
 
-export function composeSheet(frame, artwork, photos, {copies, filter, demo, paperTexture, edits, tone, scale=1}) {
-  const art = document.createElement('canvas');
-  art.width = frame.width*scale;
-  art.height = frame.height*scale;
-  const front = art.getContext('2d');
-  front.scale(scale,scale);
-  front.imageSmoothingQuality = 'high';
+function drawFrame(front,frame,artwork,photos,edits,effect,scale) {
   if (artwork && !frame.overlay) {
     front.drawImage(artwork,0,0);
     const [left,top,right,bottom] = frame.mount;
@@ -129,7 +123,6 @@ export function composeSheet(frame, artwork, photos, {copies, filter, demo, pape
     front.fillStyle='#ffffff';
     front.fillRect(0,0,frame.width,frame.height);
   }
-  const effect = photoEffect(filter,tone);
   frame.windows.forEach(([left,top,right,bottom],i)=>{
     const photo = photos[i];
     const w = right-left, h = bottom-top;
@@ -154,9 +147,12 @@ export function composeSheet(frame, artwork, photos, {copies, filter, demo, pape
     front.fillRect(left,top,right-left,bottom-top);
   }
 
+}
+
+export function composeSheet(frame, artwork, photos, {copies, filter, demo, paperTexture, edits, tone, scale=1}) {
   const sheet = document.createElement('canvas');
-  sheet.width = PAPER.width*scale;
-  sheet.height = PAPER.height*scale;
+  sheet.width = Math.round(PAPER.width*scale);
+  sheet.height = Math.round(PAPER.height*scale);
   const ctx = sheet.getContext('2d');
   ctx.scale(scale,scale);
   ctx.imageSmoothingQuality = 'high';
@@ -171,7 +167,14 @@ export function composeSheet(frame, artwork, photos, {copies, filter, demo, pape
     ctx.fillRect(0,0,PAPER.width,PAPER.height);
   }
   const plan = placements(frame,copies);
-  for (const area of plan) ctx.drawImage(art,area.x,area.y,area.width,area.height);
+  const effect = photoEffect(filter,tone);
+  for (const area of plan) {
+    ctx.save();
+    ctx.translate(area.x,area.y);
+    ctx.scale(area.scale,area.scale);
+    drawFrame(ctx,frame,artwork,photos,edits,effect,scale*area.scale);
+    ctx.restore();
+  }
   if (copies === 2) {
     ctx.strokeStyle = artwork ? '#f0d0af' : '#8c8282';
     ctx.setLineDash([7,7]);
@@ -229,8 +232,8 @@ function drawPhoto(ctx,photo,crop,x,y,width,height,effect,scale) {
     return;
   }
   const buffer = document.createElement('canvas');
-  buffer.width = width*scale;
-  buffer.height = height*scale;
+  buffer.width = Math.max(1,Math.round(width*scale));
+  buffer.height = Math.max(1,Math.round(height*scale));
   const area = buffer.getContext('2d',{willReadFrequently:true});
   area.imageSmoothingQuality='high';
   area.drawImage(photo,crop.x,crop.y,crop.w,crop.h,0,0,buffer.width,buffer.height);

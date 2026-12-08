@@ -431,7 +431,7 @@ function previewFilterOnCamera(video, token) {
   else video.addEventListener('loadeddata',snapshot,{once:true});
 }
 
-async function enableCamera(facing='user'){if(state.busy)return;const btn=$('#enable-camera');if(btn){btn.disabled=true;btn.textContent='Membuka kamera…'}const token=++run;if(state.stream)state.stream.getTracks().forEach(t=>t.stop());state.stream=null;state.ready=false;updateCameraControls();try{if(!navigator.mediaDevices?.getUserMedia)throw new Error('unsupported');const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1920},height:{ideal:1440}}});if(token!==run||(state.screen!=='studio'||state.studioView!=='capture')){stream.getTracks().forEach(t=>t.stop());return;}state.stream=stream;facing=stream.getVideoTracks()[0]?.getSettings().facingMode||facing;state.facing=facing;const video=$('#camera-video');video.srcObject=stream;await video.play();if(token!==run)return;state.ready=true;video.classList.toggle('mirror',settings.mirror&&facing==='user');previewFilterOnCamera(video,token);$('#camera-idle').hidden=true;$('.camera-caption').hidden=false;$('.camera-caption').textContent=(facing==='user'?'Kamera depan':'Kamera belakang')+' · '+selectedFrame().windows.length+' pose';updateCameraControls();}catch(error){if(token!==run)return;state.ready=false;if(state.stream)state.stream.getTracks().forEach(t=>t.stop());state.stream=null;$('#camera-idle').hidden=false;$('.camera-caption').hidden=true;$('#camera-message').textContent=error.name==='NotAllowedError'?'Akses kamera belum diizinkan. Buka pengaturan situs di Safari, izinkan kamera, lalu coba lagi.':error.name==='NotFoundError'?'Kamera tidak ditemukan. Sambungkan kamera lalu coba lagi.':'Kamera belum bisa dibuka. Coba Safari lewat HTTPS dan tutup aplikasi lain yang memakai kamera.';if(btn){btn.disabled=false;btn.textContent='Coba kamera lagi'}updateCameraControls();}}
+async function enableCamera(facing='user'){if(state.busy)return;const btn=$('#enable-camera');if(btn){btn.disabled=true;btn.textContent='Membuka kamera…'}const token=++run;if(state.stream)state.stream.getTracks().forEach(t=>t.stop());state.stream=null;state.ready=false;updateCameraControls();try{if(!navigator.mediaDevices?.getUserMedia)throw new Error('unsupported');const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:2560},height:{ideal:1920},resizeMode:{ideal:'none'}}});if(token!==run||(state.screen!=='studio'||state.studioView!=='capture')){stream.getTracks().forEach(t=>t.stop());return;}state.stream=stream;facing=stream.getVideoTracks()[0]?.getSettings().facingMode||facing;state.facing=facing;const video=$('#camera-video');video.srcObject=stream;await video.play();if(token!==run)return;state.ready=true;video.classList.toggle('mirror',settings.mirror&&facing==='user');previewFilterOnCamera(video,token);$('#camera-idle').hidden=true;$('.camera-caption').hidden=false;$('.camera-caption').textContent=(facing==='user'?'Kamera depan':'Kamera belakang')+' · '+selectedFrame().windows.length+' pose';updateCameraControls();}catch(error){if(token!==run)return;state.ready=false;if(state.stream)state.stream.getTracks().forEach(t=>t.stop());state.stream=null;$('#camera-idle').hidden=false;$('.camera-caption').hidden=true;$('#camera-message').textContent=error.name==='NotAllowedError'?'Akses kamera belum diizinkan. Buka pengaturan situs di Safari, izinkan kamera, lalu coba lagi.':error.name==='NotFoundError'?'Kamera tidak ditemukan. Sambungkan kamera lalu coba lagi.':'Kamera belum bisa dibuka. Coba Safari lewat HTTPS dan tutup aplikasi lain yang memakai kamera.';if(btn){btn.disabled=false;btn.textContent='Coba kamera lagi'}updateCameraControls();}}
 function updateCameraControls() {
   const take = $('#take-photos');
   if (!take) return;
@@ -912,19 +912,21 @@ function beginRetake(poses) {
   if (!state.demo) enableCamera(state.facing || 'user');
 }
 
-function downloadJpeg({frame,artwork,photos,options}) {
-  const canvas=composeSheet(frame,artwork,photos,{...options,scale:2});
-  const qualities=[.98,.95,.92,.88,.84];
-  return new Promise((resolve,reject)=>{
-    function encode(i) {
-      canvas.toBlob(blob=>{
-        if (blob && blob.size<=DOWNLOAD_BYTES) resolve(blob);
-        else if (i+1<qualities.length) encode(i+1);
-        else reject(new Error('File terlalu besar untuk QR. Hasil masih bisa dicetak.'));
-      },'image/jpeg',qualities[i]);
+async function downloadJpeg({frame,artwork,photos,options}) {
+  // Stay below 13 MP for mobile canvas memory, and keep quality high before shrinking.
+  for (const scale of [4096/PAPER.height,2,1.75]) {
+    const canvas=composeSheet(frame,artwork,photos,{...options,scale});
+    try {
+      for (const quality of [.98,.96,.94,.92]) {
+        const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
+        if (blob && blob.size<=DOWNLOAD_BYTES) return blob;
+      }
+    } finally {
+      canvas.width=1;
+      canvas.height=1;
     }
-    encode(0);
-  });
+  }
+  throw new Error('File terlalu besar untuk QR. Hasil masih bisa dicetak.');
 }
 
 function openAlbumDialog() {
@@ -932,7 +934,7 @@ function openAlbumDialog() {
   const file=state.file;
   const sessionId=state.sessionId;
   openModal(`<div class="modal-head"><h2>Unduh foto ke HP</h2>${closeButton()}</div>
-    <p>Pindai QR untuk mengunduh satu JPG hasil edit sesuai format cetak pilihanmu. JPG resolusi tinggi · 2362 × 3496 px. Tautan berlaku sementara.</p>
+    <p>Pindai QR untuk mengunduh satu JPG hasil edit sesuai format cetak pilihanmu. JPG resolusi tinggi · sisi panjang hingga 4096 px. Tautan berlaku sementara.</p>
     <button class="primary" id="create-album">Buat QR unduhan</button>
     <div class="album-output" id="album-output" role="status"></div>`);
   bind('create-album',async event=>{
