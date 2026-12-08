@@ -963,17 +963,33 @@ function openAlbumDialog() {
 
 function confirmPrint(printButton) {
   if (!state.result) return;
+  const standalone=navigator.standalone===true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+  const description=standalone
+    ? 'Pilih Cetak di menu Bagikan, lalu pilih printer Canon. Hasil tetap terbuka saat kamu kembali.'
+    : 'Simpan lewat QR sekarang jika diperlukan. Setelah dialog cetak ditutup, sesi berakhir dan PhotoBox kembali ke layar awal.';
   openModal(`<div class="modal-head"><h2>Cetak foto sekarang?</h2>${closeButton()}</div>
-    <p>Simpan lewat QR sekarang jika diperlukan. Setelah dialog cetak ditutup, sesi berakhir dan PhotoBox kembali ke layar awal.</p>
+    <p>${description}</p>
     <div class="modal-actions">
       <button class="secondary" id="cancel-print" type="button">Kembali ke hasil</button>
       <button class="primary" id="confirm-print" type="button">Ya, cetak</button>
     </div>`);
   bind('cancel-print',()=>modal.close());
-  bind('confirm-print',()=>{
+  bind('confirm-print',async()=>{
     if (!state.result || printButton.disabled) return;
     printButton.disabled=true;
     modal.close();
+    if (standalone) {
+      try {
+        const data=printShareData(state.result);
+        if (navigator.canShare?.(data)) await navigator.share(data);
+        else printFallback();
+      } catch (error) {
+        if (error.name!=='AbortError' && printButton.isConnected && !modal.open) printFallback();
+      } finally {
+        printButton.disabled=false;
+      }
+      return;
+    }
     let waiting;
     function cleanup() {
       clearTimeout(waiting);
@@ -1010,13 +1026,16 @@ function confirmPrint(printButton) {
   });
 }
 
+function printShareData(jpeg) {
+  const bytes=Uint8Array.from(atob(jpeg.split(',')[1]),char=>char.charCodeAt(0));
+  return {files:[new File([bytes],'photobox-4R.jpg',{type:'image/jpeg'})]};
+}
+
 function printFallback() {
   const jpeg=state.result;
   if (!jpeg) return;
-  const filename='photobox-4R.jpg';
-  const bytes=Uint8Array.from(atob(jpeg.split(',')[1]),char=>char.charCodeAt(0));
-  const file=new File([bytes],filename,{type:'image/jpeg'});
-  const canShare=navigator.canShare?.({files:[file]});
+  const data=printShareData(jpeg);
+  const canShare=navigator.canShare?.(data);
   openModal(`<div class="modal-head"><h2>Dialog cetak belum terbuka</h2>${closeButton()}</div>
     <p>Hasil fotomu masih tersedia. Simpan JPG 4R, lalu buka di Foto atau SELPHY Photo Layout untuk mencetak.</p>
     <div class="modal-actions">
@@ -1027,13 +1046,13 @@ function printFallback() {
   if (canShare) {
     bind('share-print-file',async event=>{
       const button=event.currentTarget;
-      try { await navigator.share({files:[file]}); }
+      try { await navigator.share(data); }
       catch (error) {
         if (error.name==='AbortError') return;
         const link=document.createElement('a');
         link.className='primary';
         link.href=jpeg;
-        link.download=filename;
+        link.download=data.files[0].name;
         link.textContent='Simpan JPG 4R';
         button.replaceWith(link);
       }
