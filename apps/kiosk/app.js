@@ -274,7 +274,7 @@ function studioStrip() {
 
 function printFormatOptions() {
   return `<div class="studio-format">
-    <p class="studio-format-label">Format cetak · 10 × 14,8 cm</p>
+    <p class="studio-format-label">Format cetak 4R · 10 × 14,8 cm</p>
     <div class="filter-options print-formats" aria-label="Jumlah salinan per lembar">
       ${[['1','1 frame besar'],['2','2 salinan kecil']].map(([id,name])=>`<button class="pill ${state.copies===Number(id)?'selected':''}" type="button"
         data-copies="${id}" aria-pressed="${state.copies===Number(id)}">${name}</button>`).join('')}

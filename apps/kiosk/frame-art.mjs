@@ -20,6 +20,7 @@ export function adjustedCrop(photo, width, height, edit) {
 }
 
 export const PAPER = {width:1181,height:1748};
+const FRAME_INSET = 48; // About 4 mm on a 100 x 148 mm postcard.
 export const DOWNLOAD_BYTES = 3900000;
 export const ADJUSTMENTS = [
   ['contrast','Kontras',-50,50], ['brightness','Pencahayaan',-40,40],
@@ -77,10 +78,9 @@ for (const [id,name,openings] of templates) {
 }
 
 export function placements(frame, copies) {
-  const pageMargin = 18;
   const gap = 24;
-  const availableWidth = (PAPER.width - 2*pageMargin - (copies-1)*gap)/copies;
-  const scale = Math.min(availableWidth/frame.width,(PAPER.height - 2*pageMargin)/frame.height);
+  const availableWidth = (PAPER.width - 2*FRAME_INSET - (copies-1)*gap)/copies;
+  const scale = Math.min(availableWidth/frame.width,(PAPER.height - 2*FRAME_INSET)/frame.height);
   const width = frame.width * scale;
   const height = frame.height * scale;
   const left = (PAPER.width - copies*width - (copies-1)*gap)/2;
@@ -168,8 +168,8 @@ export function composeSheet(frame, artwork, photos, {copies, filter, demo, pape
     ctx.strokeStyle = artwork ? '#f0d0af' : '#8c8282';
     ctx.setLineDash([7,7]);
     ctx.beginPath();
-    ctx.moveTo(PAPER.width/2,plan[0].y-12);
-    ctx.lineTo(PAPER.width/2,plan[0].y+plan[0].height+12);
+    ctx.moveTo(PAPER.width/2,Math.max(FRAME_INSET,plan[0].y-12));
+    ctx.lineTo(PAPER.width/2,Math.min(PAPER.height-FRAME_INSET,plan[0].y+plan[0].height+12));
     ctx.stroke();
   }
   if (demo) {

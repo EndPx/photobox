@@ -41,7 +41,7 @@ test('CSV cells preserve quotes and prevent formula interpretation',()=>{
   assert.equal(csvCell(35000),'"35000"');
 });
 
-test('portrait photos fill the frame opening in both print formats',()=>{
+test('portrait photos fill the frame opening',()=>{
   for (const frame of FRAMES.filter(frame=>!frame.overlay)) {
     assert.equal(frame.windows.length,4);
     const [mountLeft,mountTop,mountRight,mountBottom] = frame.mount;
@@ -59,14 +59,6 @@ test('portrait photos fill the frame opening in both print formats',()=>{
     const [vertical,horizontal] = frame.dividers;
     assert(vertical[0]>topLeft[2] && vertical[2]<topRight[0]);
     assert(horizontal[1]>topLeft[3] && horizontal[3]<bottomLeft[1]);
-    for (const copies of [1,2]) {
-      const areas = placements(frame,copies);
-      assert.equal(areas.length,copies);
-      for (const {x,y,width,height} of areas) {
-        assert(x>=0 && y>=0 && x+width<=PAPER.width && y+height<=PAPER.height);
-      }
-      if (copies===2) assert(areas[0].x+areas[0].width<areas[1].x);
-    }
   }
 });
 
@@ -78,6 +70,20 @@ test('the seven supplied artworks keep their own photo openings',()=>{
     for (const [left,top,right,bottom] of frame.windows) {
       assert(left>=0 && top>=0 && right<=frame.width && bottom<=frame.height);
       assert(bottom-top>right-left);
+    }
+  }
+});
+
+test('both 4R formats keep every frame at least 4 mm from all paper edges',()=>{
+  for (const frame of FRAMES) {
+    for (const copies of [1,2]) {
+      const areas=placements(frame,copies);
+      assert.equal(areas.length,copies);
+      for (const {x,y,width,height} of areas) {
+        assert(x>=PAPER.width*.04 && PAPER.width-x-width>=PAPER.width*.04);
+        assert(y>=PAPER.height*4/148 && PAPER.height-y-height>=PAPER.height*4/148);
+      }
+      if (copies===2) assert(areas[0].x+areas[0].width<areas[1].x);
     }
   }
 });
