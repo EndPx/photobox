@@ -912,7 +912,16 @@ async function downloadJpeg({frame,artwork,photos,options}) {
       canvas.height=1;
     }
   }
-  throw new Error('File terlalu besar untuk QR. Hasil masih bisa dicetak.');
+  throw new Error('JPG 4R belum bisa disiapkan. Coba lagi.');
+}
+
+function exportFile(result) {
+  return result.export ??= downloadJpeg(result).then(blob=>
+    new File([blob],'photobox-4R.jpg',{type:'image/jpeg'})
+  ).catch(error=>{
+    delete result.export;
+    throw error;
+  });
 }
 
 function openAlbumDialog() {
@@ -931,7 +940,7 @@ function openAlbumDialog() {
     try {
       const [{default:qrCode},jpg]=await Promise.all([
         import('./qrcode.mjs'),
-        downloadJpeg(file)
+        exportFile(file)
       ]);
       if(!output.isConnected || !modal.open)return;
       const response=await fetch('/api/photo/album',{
@@ -962,7 +971,8 @@ function openAlbumDialog() {
 }
 
 function confirmPrint(printButton) {
-  if (!state.result) return;
+  const snapshot=state.file;
+  if (!snapshot) return;
   const standalone=navigator.standalone===true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
   const description=standalone
     ? 'Pilih Cetak di menu Bagikan, lalu pilih printer Canon. Setelah diteruskan, PhotoBox kembali ke layar awal.'
@@ -971,18 +981,32 @@ function confirmPrint(printButton) {
     <p>${description}</p>
     <div class="modal-actions">
       <button class="secondary" id="cancel-print" type="button">Kembali ke hasil</button>
-      <button class="primary" id="confirm-print" type="button">Ya, cetak</button>
+      <button class="primary" id="confirm-print" type="button" ${standalone?'disabled':''}>Ya, cetak</button>
     </div>`);
+  const confirm=$('#confirm-print');
+  let shareData;
+  if (standalone) {
+    confirm.textContent='Menyiapkan JPG 4R…';
+    exportFile(snapshot).then(file=>{
+      if (!confirm.isConnected || state.file!==snapshot) return;
+      shareData={files:[file]};
+      confirm.textContent='Ya, cetak';
+      confirm.disabled=false;
+    }).catch(error=>{
+      if (!confirm.isConnected) return;
+      confirm.textContent='JPG belum siap';
+      toast(error.message);
+    });
+  }
   bind('cancel-print',()=>modal.close());
   bind('confirm-print',async()=>{
-    if (!state.result || printButton.disabled) return;
+    if (state.file!==snapshot || printButton.disabled) return;
     printButton.disabled=true;
     modal.close();
     if (standalone) {
       try {
-        const data=printShareData(state.result);
-        if (navigator.canShare?.(data)) {
-          await navigator.share(data);
+        if (navigator.canShare?.(shareData)) {
+          await navigator.share(shareData);
           await finishPrintSession(printButton);
         } else printFallback();
       } catch (error) {
@@ -1032,38 +1056,46 @@ async function finishPrintSession(printButton) {
   }
 }
 
-function printShareData(jpeg) {
-  const bytes=Uint8Array.from(atob(jpeg.split(',')[1]),char=>char.charCodeAt(0));
-  return {files:[new File([bytes],'photobox-4R.jpg',{type:'image/jpeg'})]};
-}
-
-function printFallback() {
-  const jpeg=state.result;
-  if (!jpeg) return;
-  const data=printShareData(jpeg);
-  const canShare=navigator.canShare?.(data);
+async function printFallback() {
+  const snapshot=state.file;
+  if (!snapshot) return;
   openModal(`<div class="modal-head"><h2>Dialog cetak belum terbuka</h2>${closeButton()}</div>
-    <p>Hasil fotomu masih tersedia. Simpan JPG 4R, lalu buka di Foto atau SELPHY Photo Layout untuk mencetak.</p>
+    <p>Hasil fotomu masih tersedia. Bagikan atau simpan JPG 4R untuk mencetak.</p>
     <div class="modal-actions">
       <button class="secondary" id="stay-after-print" type="button">Kembali ke hasil</button>
-      ${canShare?'<button class="primary" id="share-print-file" type="button">Bagikan JPG 4R</button>':'<a class="primary" id="save-print-file" download="photobox-4R.jpg">Simpan JPG 4R</a>'}
+      <button class="primary" id="share-print-file" type="button" disabled>Menyiapkan JPG 4R…</button>
     </div>`);
   bind('stay-after-print',()=>modal.close());
-  if (canShare) {
-    bind('share-print-file',async event=>{
-      const button=event.currentTarget;
-      try { await navigator.share(data); }
-      catch (error) {
-        if (error.name==='AbortError') return;
-        const link=document.createElement('a');
-        link.className='primary';
-        link.href=jpeg;
-        link.download=data.files[0].name;
-        link.textContent='Simpan JPG 4R';
-        button.replaceWith(link);
-      }
-    });
-  } else $('#save-print-file').href=jpeg;
+  const button=$('#share-print-file');
+  try {
+    const file=await exportFile(snapshot);
+    if (!button.isConnected || !modal.open || state.file!==snapshot) return;
+    const data={files:[file]};
+    function showDownload() {
+      if (!button.isConnected || !modal.open) return;
+      const link=document.createElement('a');
+      const url=URL.createObjectURL(file);
+      link.className='primary';
+      link.id='save-print-file';
+      link.href=url;
+      link.download=file.name;
+      link.textContent='Simpan JPG 4R';
+      button.replaceWith(link);
+      modal.addEventListener('close',()=>URL.revokeObjectURL(url),{once:true});
+    }
+    if (navigator.canShare?.(data)) {
+      button.textContent='Bagikan JPG 4R';
+      button.disabled=false;
+      button.addEventListener('click',async()=>{
+        try { await navigator.share(data); }
+        catch (error) { if(error.name!=='AbortError') showDownload(); }
+      });
+    } else showDownload();
+  } catch (error) {
+    if (!button.isConnected) return;
+    button.textContent='JPG belum siap';
+    toast(error.message);
+  }
 }
 
 function exitSession() {
