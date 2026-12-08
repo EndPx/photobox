@@ -27,7 +27,6 @@ const checkout = createCheckout({
 let state={screen:'home',studioView:'capture',retake:null,frame:FRAMES[0].id,copies:1,filter:'original',editorTab:'frame',editPose:0,edits:[],demo:false,photos:[],stream:null,busy:false,sessionId:null,ready:false,result:null,file:null};
 let timer,run=0,toastTimer;
 const money=n=>new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(n);
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function toast(text,duration=4500){$('#toast').textContent=text;$('#toast').classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('visible'),duration)}
 function bind(id,fn){const el=document.getElementById(id);if(el)el.addEventListener('click',fn)}
 function stopCamera(){run++;clearTimeout(timer);state.busy=false;if(state.stream)state.stream.getTracks().forEach(t=>t.stop());state.stream=null;state.ready=false;}
@@ -173,7 +172,6 @@ function render() {
   else $('#print-image').removeAttribute('src');
   if (state.screen === 'home') home();
   if (state.screen === 'studio') studioScreen();
-  if (state.screen === 'finish') finishScreen();
 }
 function homeFrame(frame,layer) {
   const samples = [1,2,3,1];
@@ -692,19 +690,7 @@ function resultScreen() {
     updateResult();
   }));
 
-  bind('print-button',event=>{
-    if (!state.result) return;
-    const printButton = event.currentTarget;
-    const afterPrint = ()=>{
-      if (printButton.isConnected && !modal.open) finishConfirm();
-    };
-    window.addEventListener('afterprint',afterPrint,{once:true});
-    try { window.print(); }
-    catch {
-      window.removeEventListener('afterprint',afterPrint);
-      toast('Dialog cetak tidak bisa dibuka.');
-    }
-  });
+  bind('print-button',event=>confirmPrint(event.currentTarget));
   bind('share-button',openAlbumDialog);
   bind('retake-button',openRetakeDialog);
   bind('add-poses',()=>beginRetake(missingPoses()));
@@ -975,22 +961,41 @@ function openAlbumDialog() {
   });
 }
 
-function finishConfirm() {
-  openModal(`<div class="modal-head"><h2>Selesaikan sesi foto?</h2>${closeButton()}</div><p>Kalau hasil sudah dicetak, pilih Ya, selesai. Kalau cetak dibatalkan, kembali ke hasil untuk mencoba lagi.</p><div class="modal-actions"><button class="secondary" id="stay-result">Kembali ke hasil</button><button class="primary" id="confirm-finish">Ya, selesai</button></div>`);
-  bind('stay-result',()=>modal.close());
-  bind('confirm-finish',async event=>{
-    const button = event.currentTarget;
-    button.disabled = true;
-    try {
-      if (state.sessionId) await checkout.complete();
-      modal.close();
-      state.screen = 'finish';
-      render();
-    } catch (error) { toast(error.message); }
-    finally { button.disabled = false; }
+function confirmPrint(printButton) {
+  if (!state.result) return;
+  openModal(`<div class="modal-head"><h2>Cetak foto sekarang?</h2>${closeButton()}</div>
+    <p>Simpan lewat QR sekarang jika diperlukan. Setelah dialog cetak ditutup, sesi berakhir dan PhotoBox kembali ke layar awal.</p>
+    <div class="modal-actions">
+      <button class="secondary" id="cancel-print" type="button">Kembali ke hasil</button>
+      <button class="primary" id="confirm-print" type="button">Ya, cetak</button>
+    </div>`);
+  bind('cancel-print',()=>modal.close());
+  bind('confirm-print',()=>{
+    if (!state.result || printButton.disabled) return;
+    printButton.disabled=true;
+    modal.close();
+    const afterPrint=async()=>{
+      if (!printButton.isConnected) return;
+      try {
+        if (state.sessionId) await checkout.complete();
+        if (printButton.isConnected) resetHome();
+      } catch (error) {
+        if (printButton.isConnected) {
+          printButton.disabled=false;
+          toast(error.message);
+        }
+      }
+    };
+    window.addEventListener('afterprint',afterPrint,{once:true});
+    try { window.print(); }
+    catch {
+      window.removeEventListener('afterprint',afterPrint);
+      printButton.disabled=false;
+      toast('Dialog cetak tidak bisa dibuka.');
+    }
   });
 }
-function finishScreen(){app.innerHTML=`<section class="finish"><div class="finish-icon" aria-hidden="true">✳</div><div class="eyebrow" style="justify-content:center">SAMPAI MAMPIR LAGI</div><h1>Momenmu, sudah dibungkus.</h1><p>Terima kasih sudah berbagi tawa di ${esc(settings.brand)}.<br>Yang kecil begini, kadang paling lama diingat.</p><img class="mini-result" src="${state.result||''}" alt="Hasil sesi photobox"><div class="button-row"><button class="primary" id="next-session">Kembali ke awal</button><button class="secondary" id="back-result">Lihat hasil lagi</button></div></section>`;bind('next-session',()=>resetHome());bind('back-result',()=>{state.screen='studio';state.studioView='result';render()})}
+
 function exitSession() {
   if (state.screen === 'home') return;
   if (state.screen === 'payment' && checkout.hasActive() && !shopConfig?.passwordAccess) {
@@ -998,7 +1003,6 @@ function exitSession() {
     return;
   }
   if (state.screen === 'payment') return resetHome();
-  if (state.screen === 'finish') return resetHome();
   openModal(`<div class="modal-head"><h2>${state.demo?'Kembali ke awal?':'Jeda sesi foto?'}</h2>${closeButton()}</div><p>${state.demo?'Foto demo akan dihapus.':shopConfig?.passwordAccess?'Foto sementara akan dihapus. Masukkan password lagi untuk memulai sesi berikutnya.':'Foto sementara akan dihapus. Sesi bisa dilanjutkan dari layar awal.'}</p><div class="modal-actions"><button class="secondary" id="stay-session">Lanjut sesi</button><button class="primary" id="exit-confirm">Kembali ke awal</button></div>`);
   bind('stay-session',()=>modal.close());
   bind('exit-confirm',()=>{modal.close();resetHome()});
