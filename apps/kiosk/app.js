@@ -184,7 +184,7 @@ function home() {
     <div class="home-copy">
       <h1>Photobox</h1>
       <p class="home-subtitle">Empat pose. Satu kenangan.</p>
-      <button class="primary hero-start" id="start-button">${checkout.hasActive()?'Lanjutkan sesi':'Tap to Start'}</button>
+      <button class="primary hero-start" id="start-button">${checkout.hasActive()&&!shopConfig?.passwordAccess?'Lanjutkan sesi':'Tap to Start'}</button>
       <p class="home-price">${shopConfig?.passwordAccess?'Masuk dengan password dari kasir':money(settings.price)+' per sesi'}</p>
     </div>
     <div class="home-art" aria-hidden="true">
@@ -955,7 +955,7 @@ function exitSession() {
   }
   if (state.screen === 'payment') return resetHome();
   if (state.screen === 'finish') return resetHome();
-  openModal(`<div class="modal-head"><h2>${state.demo?'Kembali ke awal?':'Jeda sesi foto?'}</h2>${closeButton()}</div><p>${state.demo?'Foto demo akan dihapus.':'Foto sementara akan dihapus. Sesi bisa dilanjutkan dari layar awal.'}</p><div class="modal-actions"><button class="secondary" id="stay-session">Lanjut sesi</button><button class="primary" id="exit-confirm">Kembali ke awal</button></div>`);
+  openModal(`<div class="modal-head"><h2>${state.demo?'Kembali ke awal?':'Jeda sesi foto?'}</h2>${closeButton()}</div><p>${state.demo?'Foto demo akan dihapus.':shopConfig?.passwordAccess?'Foto sementara akan dihapus. Masukkan password lagi untuk memulai sesi berikutnya.':'Foto sementara akan dihapus. Sesi bisa dilanjutkan dari layar awal.'}</p><div class="modal-actions"><button class="secondary" id="stay-session">Lanjut sesi</button><button class="primary" id="exit-confirm">Kembali ke awal</button></div>`);
   bind('stay-session',()=>modal.close());
   bind('exit-confirm',()=>{modal.close();resetHome()});
 }

@@ -29,7 +29,7 @@
 
 Apply the migrations listed in the [database design](database.md). Grant the runtime role only the table operations it needs. Supply `DATABASE_URL`, `ADMIN_USERNAME`, and `ADMIN_PASSWORD` in the matching Vercel environment. Supply the Cloudinary connection variables after applying the photo album migration. Keep the keys in the backend environment and use an eligible Vercel plan for commercial traffic.
 
-While the merchant review is pending, set the comma-separated `PHOTOBOX_ACCESS_CODES` variable in the backend Sandbox environment to replace checkout with reusable operator passwords. Remove it and redeploy to restore the QRIS checkout. Access sessions have zero value and are excluded from payment metrics.
+While the merchant review is pending, set the comma-separated `PHOTOBOX_ACCESS_CODES` variable in the backend Sandbox environment to replace checkout with reusable operator passwords. Remove it and redeploy to restore the QRIS checkout. Each visit from the kiosk home requires the password again, even when a previous code-access session is still open in the backend. Access sessions have zero value and are excluded from payment metrics.
 
 The Sandbox temporarily allows JPG downloads for an existing session regardless of payment status, with a 24-hour link issued on request. The QR delivers the original uploaded 2362 × 3496 px JPEG. The editor renders that file directly from the captured camera frames.
 

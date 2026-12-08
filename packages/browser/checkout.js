@@ -22,7 +22,8 @@ const token = () => Array.from(crypto.getRandomValues(new Uint8Array(32)),byte=>
 function loadCheckout() {
   try {
     const data = JSON.parse(localStorage.getItem(activeKey));
-    if (/^[a-f0-9]{64}$/.test(data?.id)) return data;
+    if (data?.access) localStorage.removeItem(activeKey);
+    else if (/^[a-f0-9]{64}$/.test(data?.id)) return data;
   } catch {}
   return null;
 }
@@ -45,7 +46,7 @@ export function createCheckout({root,dialog,onPaid,onHome}) {
   function remember(value) {
     active = value;
     try {
-      if (value) localStorage.setItem(activeKey,JSON.stringify(value));
+      if (value && !value.access) localStorage.setItem(activeKey,JSON.stringify(value));
       else localStorage.removeItem(activeKey);
     } catch {}
   }
@@ -381,27 +382,8 @@ export function createCheckout({root,dialog,onPaid,onHome}) {
       qrDeadline=null;
       checkedExpiry=false;
       if (config.passwordAccess) {
+        if (active?.access) remember(null);
         renderAccess();
-        if (active) {
-          const id=active.id;
-          const current=generation;
-          const submit=root.querySelector('#access-form [type=submit]');
-          submit.disabled=true;
-          try {
-            const resumed=await api('order/status',{id});
-            if(current!==generation) return;
-            if (resumed.status==='paid') {
-              hide();
-              onPaid(id);
-            } else {
-              remember(null);
-            }
-          } catch(error) {
-            if(current!==generation) return;
-            if(error.status===410 || error.status===404) remember(null);
-            else alert(error.message);
-          } finally { submit.disabled=false; }
-        }
         return;
       }
       if (active?.access) remember(null);
@@ -409,7 +391,7 @@ export function createCheckout({root,dialog,onPaid,onHome}) {
       if (active) await check(true);
     },
     hide,
-    hasActive:()=>Boolean(active),
+    hasActive:()=>Boolean(active && !active.access),
     async complete() {
       if (!active) return;
       await api('order/complete',{id:active.id});
