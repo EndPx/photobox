@@ -621,7 +621,7 @@ function resultScreen() {
         </div>
         ${deliveryActions()}
         <div class="footer-actions">
-          <button class="retake" id="retake-button">Foto ulang</button>
+          <button class="retake" id="retake-button" type="button">Foto ulang</button>
         </div>
       </aside>`;
 
@@ -1073,7 +1073,7 @@ function exitSession() {
     return;
   }
   if (state.screen === 'payment') return resetHome();
-  openModal(`<div class="modal-head"><h2>${state.demo?'Kembali ke awal?':'Jeda sesi foto?'}</h2>${closeButton()}</div><p>${state.demo?'Foto demo akan dihapus.':shopConfig?.passwordAccess?'Foto sementara akan dihapus. Masukkan password lagi untuk memulai sesi berikutnya.':'Foto sementara akan dihapus. Sesi bisa dilanjutkan dari layar awal.'}</p><div class="modal-actions"><button class="secondary" id="stay-session">Lanjut sesi</button><button class="primary" id="exit-confirm">Kembali ke awal</button></div>`);
+  openModal(`<div class="modal-head"><h2>${state.demo || state.studioView==='result'?'Kembali ke menu awal?':'Jeda sesi foto?'}</h2>${closeButton()}</div><p>${state.demo?'Foto demo akan dihapus.':shopConfig?.passwordAccess?'Foto sementara akan dihapus. Masukkan password lagi untuk memulai sesi berikutnya.':'Foto sementara akan dihapus. Sesi bisa dilanjutkan dari layar awal.'}</p><div class="modal-actions"><button class="secondary" id="stay-session">Lanjut sesi</button><button class="primary" id="exit-confirm">Kembali ke awal</button></div>`);
   bind('stay-session',()=>modal.close());
   bind('exit-confirm',()=>{modal.close();resetHome()});
 }
@@ -1090,7 +1090,7 @@ function help() {
 }
 function demoPhoto(index){const c=document.createElement('canvas');c.width=1000;c.height=750;const x=c.getContext('2d'),bg=['#b9c8b1','#c0ad93','#a5b8ae','#d7b7a7'][index%4];x.fillStyle=bg;x.fillRect(0,0,1000,750);x.fillStyle='#e4dbc3';x.beginPath();x.roundRect(650,65,240,470,[130,130,0,0]);x.fill();x.strokeStyle='#a9997a';x.lineWidth=5;x.beginPath();x.moveTo(770,65);x.lineTo(770,535);x.moveTo(650,280);x.lineTo(890,280);x.stroke();x.fillStyle='#566c53';for(let i=0;i<5;i++){x.beginPath();x.ellipse(110+i*16,460-i*55,32,70,i*.4,0,Math.PI*2);x.fill()}x.fillStyle='#a96e4e';x.fillRect(80,495,140,170);person(x,390,490,'#b74e38','#322d27',index,false);person(x,660,510,'#e5d9b7','#352b26',index,true);x.fillStyle='#ffffffc9';x.font='19px Arial';x.textAlign='left';x.fillText('ILLUSTRATED DEMO',28,40);x.fillStyle='#f5e8ca';for(let i=0;i<3;i++){const sx=100+i*360,sy=90+(i%2)*70;x.font='55px Georgia';x.fillText('✳',sx,sy)}return c;}
 function person(x,cx,cy,shirt,hair,pose,second){x.save();x.translate(cx,cy);x.rotate((pose%3-1)*(second?-.06:.06));x.fillStyle=shirt;x.beginPath();x.ellipse(0,270,180,225,0,0,Math.PI*2);x.fill();x.fillStyle='#c18b68';x.fillRect(-30,50,60,95);x.fillStyle=hair;x.beginPath();x.ellipse(0,-47,107,144,0,0,Math.PI*2);x.fill();x.fillStyle=second?'#dba47e':'#d4a17f';x.beginPath();x.ellipse(0,-13,86,112,0,0,Math.PI*2);x.fill();x.fillStyle=hair;x.beginPath();x.ellipse(-10,-101,95,48,-.16,0,Math.PI*2);x.fill();if(second){x.fillRect(67,-84,32,205);x.fillRect(-102,-80,30,190)}x.strokeStyle='#352b26';x.lineWidth=6;x.lineCap='round';for(const ex of [-32,32]){x.beginPath();x.arc(ex,-20,11,Math.PI,Math.PI*2);x.stroke()}x.beginPath();x.arc(0,24,25,0,Math.PI);x.stroke();x.fillStyle='#c77868';x.globalAlpha=.5;x.beginPath();x.ellipse(-53,17,17,10,0,0,Math.PI*2);x.ellipse(53,17,17,10,0,0,Math.PI*2);x.fill();x.globalAlpha=1;if(pose%3===1){x.strokeStyle=second?'#dba47e':'#d4a17f';x.lineWidth=25;const side=second?1:-1;x.beginPath();x.moveTo(side*115,170);x.lineTo(side*145,25);x.stroke();x.lineWidth=13;x.beginPath();x.moveTo(side*145,25);x.lineTo(side*130,-20);x.moveTo(side*145,25);x.lineTo(side*163,-15);x.stroke()}x.restore();}
-bind('help-button',help);bind('brand-home',()=>state.screen==='home'?null:exitSession());
+bind('help-button',help);bind('result-home',exitSession);bind('brand-home',()=>state.screen==='home'?null:exitSession());
 function pauseCamera() {
   if ((state.screen !== 'studio' || state.studioView !== 'capture') || (!state.stream && !state.busy)) return;
   stopCamera();

@@ -14,7 +14,10 @@
 <body class="kiosk" data-screen="home">
   <header class="header">
     <button class="brand" id="brand-home" aria-label="Kembali ke awal"><span class="obor-logo" aria-hidden="true"><img src="/art/logo.webp" alt=""></span><span><strong id="brand-name">Simpang Samping Obor</strong><small>PHOTOBOX</small></span></button>
-    <button class="header-help" id="help-button">Cara pakai</button>
+    <div class="kiosk-header-actions">
+      <button class="header-help" id="help-button" type="button">Cara pakai</button>
+      <button class="header-help" id="result-home" type="button">Kembali ke menu awal</button>
+    </div>
   </header>
   <main id="app"></main>
   <div id="toast" role="status" aria-live="polite"></div>

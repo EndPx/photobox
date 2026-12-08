@@ -77,6 +77,10 @@ body.kiosk .header-help {
   border:0;
   color:inherit;
 }
+.kiosk-header-actions { display:flex; align-items:center; gap:8px; }
+body.kiosk:not([data-screen="result"]) #result-home { display:none; }
+body.kiosk .kiosk-header-actions > button { padding-inline:clamp(7px,1vw,14px); }
+body.kiosk #result-home { border:1px solid #efcfab70; }
 body.kiosk .checkout-panel,
 body.kiosk .finish .secondary { color:var(--ink); }
 body.kiosk .finish :is(p,.eyebrow) { color:var(--session-muted); }
